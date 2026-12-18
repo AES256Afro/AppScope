@@ -277,7 +277,7 @@ struct RunCommand {
             guard isatty(STDIN_FILENO) == 1 else { throw UsageError("add --yes to stop PID \(pid) without asking") }
             FileHandle.standardError.write(Data("Stop PID \(pid) and start it again? [y/N] ".utf8))
             guard let answer = readLine(), ["y", "yes"].contains(answer.lowercased()) else {
-                throw UsageError("cancelled; PID \(pid) is still running")
+                throw UsageError("canceled; PID \(pid) is still running")
             }
         }
 

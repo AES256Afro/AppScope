@@ -196,7 +196,7 @@ import Testing
         }
         let guide = try String(contentsOf: out.appendingPathComponent(DeployPlan.FileName.guide), encoding: .utf8)
         #expect(guide.contains("Sample &lt;App&gt;") && !guide.contains("Sample <App>"))
-        #expect(guide.contains("Pick your route") && guide.contains("What no export can carry"))
+        #expect(guide.contains("Deployment steps") && guide.contains("Not included in any export"))
         let readme = try String(contentsOf: out.appendingPathComponent(DeployPlan.FileName.readme), encoding: .utf8)
         #expect(readme.contains("Jamf Pro:") && readme.contains("Intune:"))
         #expect(!readme.contains(Host.current().localizedName ?? "\u{0}"))

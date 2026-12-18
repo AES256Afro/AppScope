@@ -33,7 +33,7 @@ public struct AppRequirements: Codable, Sendable {
             out.append(Step(platform: "Jamf Pro", text: "Buy the app in Apple Business Manager (Apps and Books), then Computers › Mac App Store Apps › New, and scope it."))
             out.append(Step(platform: "Intune", text: "Sync Apple Business Manager apps (Tenant administration › Connectors › Apple VPP tokens), then assign the app as required."))
         } else if let cask = homebrewCask {
-            out.append(Step(platform: "Jamf Pro", text: "Homebrew isn't a Jamf source. Download the vendor's .pkg or .dmg and add it under Settings › Computer management › Packages, or use App Installers if the app is in Jamf's catalogue."))
+            out.append(Step(platform: "Jamf Pro", text: "Homebrew isn't a Jamf source. Download the vendor's .pkg or .dmg and add it under Settings › Computer management › Packages, or use App Installers if the app is in Jamf's catalog."))
             out.append(Step(platform: "Intune", text: "Download the vendor's .pkg or .dmg and add it under Apps › macOS › Add (macOS app (PKG) or (DMG))."))
             out.append(Step(platform: "By hand", text: "brew install --cask \(cask)"))
         } else if !packageIDs.isEmpty {

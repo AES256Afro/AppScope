@@ -9,7 +9,7 @@ public enum DeployPackage {
         public var signIdentity: String?
         /// Never sign, even if an identity is found.
         public var unsigned = false
-        /// Put the app bundle in the package too (repackaging: check the vendor's licence).
+        /// Put the app bundle in the package too (repackaging: check the vendor's license).
         public var includeApp = false
         public init(signIdentity: String? = nil, unsigned: Bool = false, includeApp: Bool = false) {
             self.signIdentity = signIdentity; self.unsigned = unsigned; self.includeApp = includeApp

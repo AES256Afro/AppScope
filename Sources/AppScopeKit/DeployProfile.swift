@@ -8,7 +8,7 @@ public struct DeployPlan: Codable, Sendable {
     public var bundleID: String
     public var appPath: String
     public var teamID: String?
-    /// Designated requirement: how privacy payloads recognise the app.
+    /// Designated requirement: how privacy payloads recognize the app.
     public var codeRequirement: String?
     public var settings: AppSettings
     /// Keys chosen per domain (default: the ones classed as settings).

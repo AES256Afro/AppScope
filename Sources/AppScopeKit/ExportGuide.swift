@@ -127,7 +127,7 @@ extension ExportArtifact {
                         package.signedBy.map { "Signed by \($0)" } ?? "Unsigned: fine for Jamf and Intune's macOS app (PKG) type"],
                 useFor: ["One install that covers every user of a shared Mac", "Intune, which deploys apps and scripts most reliably as packages",
                          package.includesApp ? "Putting the same app version and setup on a Mac in one step" : "Pairing with the vendor's own app installer"],
-                cannot: ["Enforce settings (pair it with the profile)", "Update the app later: the vendor's updater or your MDM's app catalogue does that",
+                cannot: ["Enforce settings (pair it with the profile)", "Update the app later: the vendor's updater or your MDM's app catalog does that",
                          package.signedBy == nil ? "Go in as an Intune line-of-business app: that type needs a Developer ID Installer signature" : "Undo settings it applied (uninstall.sh removes the agent; user files keep *.appscope-backup copies)"],
                 howTo: [
                     Step(platform: "Jamf Pro", text: "Settings › Computer management › Packages › New, upload it, then add it to a policy (Packages payload) with the Enrollment Complete or Recurring Check-in trigger.", link: Docs.jamfPackages),
@@ -165,7 +165,7 @@ extension ExportArtifact {
             file: DeployPlan.FileName.readme, title: "Plain-text notes",
             what: "The same guide as text, for a ticket or a change request.", holds: [], useFor: [], cannot: [], howTo: []))
         out.append(ExportArtifact(
-            file: DeployPlan.FileName.plan, title: "Everything AppScope found",
+            file: DeployPlan.FileName.plan, title: "Scan results (JSON)",
             what: "Every preference, file and permission AppScope saw, with secrets blanked, for review or scripts.", holds: [], useFor: [], cannot: [], howTo: []))
         return out
     }
@@ -189,7 +189,7 @@ extension ExportArtifact {
         let secrets = items.filter { $0.kind == .secret }.count + plan.settings.files.reduce(0) { $0 + $1.secretKeys.count }
         let state = items.filter { $0.kind == .state }.count + plan.settings.files.reduce(0) { $0 + $1.stateKeys.count }
         var out = [
-            "Sign-ins, tokens and licences\(secrets > 0 ? " (\(plural(secrets, "value")) here)" : ""): left out on purpose; each user signs in on their own Mac.",
+            "Sign-ins, tokens and licenses\(secrets > 0 ? " (\(plural(secrets, "value")) here)" : ""): left out on purpose; each user signs in on their own Mac.",
             "This Mac's own state\(state > 0 ? " (\(plural(state, "value")): window positions, timestamps, device and account IDs)" : ": window positions, timestamps, IDs").",
             "Settings kept in databases (SQLite, LevelDB), the keychain or the vendor's servers.",
             "Camera and Microphone access: MDM can only deny it; users approve it themselves.",
@@ -205,10 +205,10 @@ extension ExportArtifact {
     public static func benefits(for plan: DeployPlan) -> [(title: String, text: String)] {
         let privacy = plan.privacy.filter(\.included).count
         return [
-            ("Same setup everywhere", "Every Mac starts from the setup that works here, not from each user's guesses."),
-            ("Fewer prompts", privacy > 0 ? "\(plural(privacy, "privacy prompt")) and the background-item alert are handled before the user sees them." : "Background-item alerts are handled before the user sees them."),
-            ("Safe by default", "Secrets and this Mac's IDs stay here; paths are rewritten for each user."),
-            ("Proof it landed", "The check scripts turn \u{201C}did it work?\u{201D} into a PASS or a list of what differs, per Mac."),
+            ("Same configuration", "Every Mac gets the configuration exported from this Mac."),
+            ("No approval prompts", privacy > 0 ? "The profile approves \(plural(privacy, "privacy permission")) and the background items, so users get no prompts for them." : "The profile approves the background items, so users get no prompts for them."),
+            ("Excluded data", "Secrets and this Mac's IDs are not exported. Home-folder paths are rewritten per user."),
+            ("Verification", "The check scripts report PASS or the differences on each Mac."),
         ]
     }
 }
@@ -381,8 +381,8 @@ footer{font-size:14px;color:var(--soft)}
         <section class="band hero">
           <div class="wrap">
             <div>
-              <h1>Deploying \(name) with this Mac's setup</h1>
-              <p class="lede">This export copies how \(name) is set up here (its settings, files and permissions) so Jamf Pro, Intune or a script can give other Macs the same setup, then check that it landed.</p>
+              <h1>\(name) configuration export</h1>
+              <p class="lede">This export holds \(name)'s configuration from this Mac (settings, config files and permissions) for deployment with Jamf Pro, Intune or a script, plus check scripts that report whether each Mac matches.</p>
             </div>
             <aside class="legend">
               <div class="figs">\(figureHTML)</div>
@@ -417,13 +417,13 @@ footer{font-size:14px;color:var(--soft)}
         </section>
 
         <section class="band"><div class="wrap">
-          <h2>Pick your route</h2>
-          <p>The same files work with any MDM. Follow one column top to bottom.</p>
+          <h2>Deployment steps</h2>
+          <p>The files work with any MDM. Follow one column top to bottom.</p>
           <div class="routes">\(routes)</div>
         </div></section>
 
         <section class="band"><div class="wrap">
-          <h2>What is in this export</h2>
+          <h2>Files</h2>
           <div class="cards">
         \(cards)
           </div>
@@ -437,19 +437,19 @@ footer{font-size:14px;color:var(--soft)}
           <div>
             <h3>Before you deploy</h3>
             \(risks)
-            <h3 style="margin-top:18px">Getting the app there</h3>
+            <h3 style="margin-top:18px">Installing the app</h3>
             <ol class="steps">\(getApp)</ol>
           </div>
         </div></section>
 
         <section class="band"><div class="wrap">
-          <h2>Why use it</h2>
+          <h2>What the export does</h2>
           <div class="grid4">\(benefits)</div>
-          <h2 style="margin-top:36px">What no export can carry</h2>
+          <h2 style="margin-top:36px">Not included in any export</h2>
           <ul class="limits">\(limits)</ul>
         </div></section>
 
-        <footer class="band"><div class="wrap">Made by \(e(AppScope.productName)) \(e(AppScope.version)) from a working install. Secrets and this Mac's IDs were left out; paths in the home folder are rewritten for each user. Review the settings before you scope them to every Mac.</div></footer>
+        <footer class="band"><div class="wrap">Written by \(e(AppScope.productName)) \(e(AppScope.version)). Secrets and this Mac's IDs are not included; home-folder paths are rewritten per user. Review the settings before scoping them to all Macs.</div></footer>
         </body>
         </html>
 

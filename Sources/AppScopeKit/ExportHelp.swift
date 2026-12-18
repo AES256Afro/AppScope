@@ -68,7 +68,7 @@ public enum ExportHelp {
         id: "package", title: "Installer package",
         summary: "One .pkg that installs apply-settings.sh and a login agent: the user logged in now gets the setup at once, and every other user at their first login.",
         useFor: ["Macs with several users, or users who haven't logged in yet", "MDMs that deploy packages more easily than scripts",
-                 "Putting this Mac's copy of the app in the same package (--with-app), when its licence allows"],
+                 "Putting this Mac's copy of the app in the same package (--with-app), when its license allows"],
         choose: ["Unsigned works for Jamf Pro and Intune's macOS app (PKG) type.",
                  "Sign it (a Developer ID Installer certificate) for Intune's line-of-business type, MDMs that install through Apple's InstallEnterpriseApplication command, and double-click installs.",
                  "Leave the app out when the vendor has its own installer or an App Installers or App Store route: the vendor's updates then keep working."],

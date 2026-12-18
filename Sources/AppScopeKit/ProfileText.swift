@@ -228,7 +228,7 @@ public struct ProfileRenderer {
         helperLines(helpers, helperCount: helperCount, limit: max(5, 15 - min(ordered.count, 15)))
     }
 
-    /// Sockets held by the app's other processes, labelled with process name and PID.
+    /// Sockets held by the app's other processes, labeled with process name and PID.
     private mutating func helperLines(_ helpers: [NetworkSocket], helperCount: Int, limit: Int) {
         guard !helpers.isEmpty else { return }
         let ordered = Self.grouped(helpers)
