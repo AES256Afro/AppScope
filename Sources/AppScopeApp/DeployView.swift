@@ -60,151 +60,190 @@ struct DeployView: View {
 
     @ViewBuilder private var content: some View {
         if let binding = Binding($plan) {
-            let plan = binding.wrappedValue
             VStack(alignment: .leading, spacing: 18) {
-                section("Preferences", subtitle: "Read by the app through macOS preferences, so a profile can set them.") {
-                    Picker("Apply as", selection: binding.options.preferenceMode) {
-                        Text("Managed (users can't change them)").tag(DeployPlan.PreferenceMode.managed)
-                        Text("Set once (users can change them)").tag(DeployPlan.PreferenceMode.setOnce)
-                    }
-                    .pickerStyle(.radioGroup)
-                    .tip("Managed: the profile enforces these values. Set once: they're applied as the user's own values the first time, and the user can change them afterwards.")
-                    Toggle("Show per-Mac state and framework keys", isOn: $showState)
-                        .tip("Window positions, timestamps, IDs, and keys macOS frameworks write. Left out by default because they belong to this Mac.")
-                    let domains = plan.settings.domains
-                    if domains.isEmpty || domains.allSatisfy({ $0.items.isEmpty }) {
-                        Text("No preferences found for \(plan.bundleID).").foregroundStyle(.secondary)
-                    }
-                    ForEach(domains) { d in
-                        let items = d.items.filter { showState || $0.kind != .state }
-                        if !items.isEmpty || showState {
-                            Text("\(d.name) · \(d.scope.rawValue)").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 4)
-                                .tip(d.path.abbreviatingHome + (d.scope == .managed ? ": already set by MDM, so it isn't exported" : ""))
-                            if items.isEmpty { Text("Only per-Mac state").font(.caption).foregroundStyle(.secondary) }
-                            ForEach(items) { item in preferenceRow(item, domain: d, plan: binding) }
+                preferencesSection(binding)
+                filesSection(binding)
+                privacySection(binding)
+                backgroundSection(binding)
+                packageSection(binding)
+                needsSection(binding)
+                artifactsSection(binding)
+                otherSection(binding)
+                notesSection(binding)
+            }
+        }
+    }
+
+    @ViewBuilder private func preferencesSection(_ binding: Binding<DeployPlan>) -> some View {
+        let plan = binding.wrappedValue
+        section("Preferences", subtitle: "Read by the app through macOS preferences, so a profile can set them.") {
+            Picker("Apply as", selection: binding.options.preferenceMode) {
+                Text("Managed (users can't change them)").tag(DeployPlan.PreferenceMode.managed)
+                Text("Set once (users can change them)").tag(DeployPlan.PreferenceMode.setOnce)
+            }
+            .pickerStyle(.radioGroup)
+            .tip("Managed: the profile enforces these values. Set once: they're applied as the user's own values the first time, and the user can change them afterwards.")
+            Toggle("Show per-Mac state and framework keys", isOn: $showState)
+                .tip("Window positions, timestamps, IDs, and keys macOS frameworks write. Left out by default because they belong to this Mac.")
+            let domains = plan.settings.domains
+            if domains.isEmpty || domains.allSatisfy({ $0.items.isEmpty }) {
+                Text("No preferences found for \(plan.bundleID).").foregroundStyle(.secondary)
+            }
+            ForEach(domains) { d in
+                let items = d.items.filter { showState || $0.kind != .state }
+                if !items.isEmpty || showState {
+                    Text("\(d.name) · \(d.scope.rawValue)").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 4)
+                        .tip(d.path.abbreviatingHome + (d.scope == .managed ? ": already set by MDM, so it isn't exported" : ""))
+                    if items.isEmpty { Text("Only per-Mac state").font(.caption).foregroundStyle(.secondary) }
+                    ForEach(items) { item in preferenceRow(item, domain: d, plan: binding) }
+                }
+            }
+            if domains.contains(where: { d in d.items.contains { $0.kind == .state } }) && !showState {
+                let n = domains.flatMap(\.items).filter { $0.kind == .state }.count
+                Text("\(n) per-Mac key\(n == 1 ? "" : "s") hidden.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+    @ViewBuilder private func filesSection(_ binding: Binding<DeployPlan>) -> some View {
+        let plan = binding.wrappedValue
+        if !plan.settings.files.isEmpty {
+            section("Config files", subtitle: "Kept in files, which a profile can't set. They go in apply-settings.sh: JSON is merged into the target's file, so its other keys and its own secrets stay, and paths in this home folder become each target user's.") {
+                ForEach(plan.settings.files) { f in
+                    Toggle(isOn: Binding(
+                        get: { binding.wrappedValue.selectedFiles.contains(f.path) },
+                        set: { on in
+                            if on { binding.wrappedValue.selectedFiles.append(f.path) } else { binding.wrappedValue.selectedFiles.removeAll { $0 == f.path } }
+                        })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(f.path.abbreviatingHome).font(.system(size: 12, design: .monospaced))
+                            Text(fileSummary(f))
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    if domains.contains(where: { d in d.items.contains { $0.kind == .state } }) && !showState {
-                        let n = domains.flatMap(\.items).filter { $0.kind == .state }.count
-                        Text("\(n) per-Mac key\(n == 1 ? "" : "s") hidden.").font(.caption).foregroundStyle(.secondary)
+                    .tip(([f.stateKeys.isEmpty ? nil : "Left out (this Mac's state): " + f.stateKeys.joined(separator: ", "),
+                           f.secretKeys.isEmpty ? nil : "Secrets left out: " + f.secretKeys.joined(separator: ", ")].compactMap { $0 })
+                        .joined(separator: "\n").nonEmpty ?? "Deployed as-is")
+                }
+            }
+        }
+    }
+    @ViewBuilder private func privacySection(_ binding: Binding<DeployPlan>) -> some View {
+        let plan = binding.wrappedValue
+        section("Privacy permissions (PPPC)", subtitle: plan.codeRequirement == nil ? "The app isn't signed, so a privacy payload can't identify it." : "From the usage descriptions in its Info.plist. Pinned to its code signature (team \(plan.teamID ?? "?")).") {
+            Toggle("Include a privacy payload", isOn: binding.options.includePrivacy).disabled(plan.codeRequirement == nil)
+            ForEach(binding.privacy) { $p in
+                Toggle(isOn: $p.included) {
+                    HStack {
+                        Text(p.title)
+                        Text(p.mdmLimit ?? p.evidence).font(.caption).foregroundStyle(p.mdmLimit == nil ? Color.secondary : Theme.warn)
                     }
                 }
-
-                if !plan.settings.files.isEmpty {
-                    section("Config files", subtitle: "Kept in files, which a profile can't set. They go in apply-settings.sh: JSON is merged into the target's file, so its other keys and its own secrets stay, and paths in this home folder become each target user's.") {
-                        ForEach(plan.settings.files) { f in
-                            Toggle(isOn: Binding(
-                                get: { binding.wrappedValue.selectedFiles.contains(f.path) },
-                                set: { on in
-                                    if on { binding.wrappedValue.selectedFiles.append(f.path) } else { binding.wrappedValue.selectedFiles.removeAll { $0 == f.path } }
-                                })) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(f.path.abbreviatingHome).font(.system(size: 12, design: .monospaced))
-                                    Text("\(f.format), \(Format.bytes(UInt64(f.size))) · \(f.settingCount) setting\(f.settingCount == 1 ? "" : "s")"
-                                         + (f.stateKeys.isEmpty ? "" : " · leaves out \(f.stateKeys.count) per-Mac key\(f.stateKeys.count == 1 ? "" : "s")")
-                                         + (f.secretKeys.isEmpty ? "" : " · \(f.secretKeys.count) secret\(f.secretKeys.count == 1 ? "" : "s") left out")
-                                         + (f.homePathCount == 0 ? "" : " · \(f.homePathCount) home path\(f.homePathCount == 1 ? "" : "s") rewritten per user")
-                                         + (f.skipReason.map { " · off by default: \($0)" } ?? ""))
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            .tip(([f.stateKeys.isEmpty ? nil : "Left out (this Mac's state): " + f.stateKeys.joined(separator: ", "),
-                                   f.secretKeys.isEmpty ? nil : "Secrets left out: " + f.secretKeys.joined(separator: ", ")].compactMap { $0 })
-                                .joined(separator: "\n").nonEmpty ?? "Deployed as-is")
-                        }
-                    }
+                .disabled(!plan.options.includePrivacy || plan.codeRequirement == nil)
+                .padding(.leading, 18)
+                .tip(p.service == "Camera" || p.service == "Microphone" ? "On means DENY: MDM can't grant \(p.title), only block it."
+                     : p.service == "ScreenCapture" ? "On lets standard users approve screen recording themselves (MDM can't grant it)."
+                     : "\(p.service): allowed without asking the user. Evidence: \(p.evidence).")
+            }
+        }
+    }
+    @ViewBuilder private func backgroundSection(_ binding: Binding<DeployPlan>) -> some View {
+        let plan = binding.wrappedValue
+        if !plan.backgroundItems.isEmpty || !plan.systemExtensions.isEmpty {
+            section("Background items and extensions", subtitle: "So users don't get “background item added” alerts or have to approve extensions.") {
+                if !plan.backgroundItems.isEmpty {
+                    Toggle("Managed login items: " + plan.backgroundItems.map { "\($0.ruleType) \($0.value)" }.joined(separator: ", "), isOn: binding.options.includeBackgroundItems)
+                        .tip("A com.apple.servicemanagement payload: these launchd jobs and login items are allowed and users can't turn them off")
                 }
-
-                section("Privacy permissions (PPPC)", subtitle: plan.codeRequirement == nil ? "The app isn't signed, so a privacy payload can't identify it." : "From the usage descriptions in its Info.plist. Pinned to its code signature (team \(plan.teamID ?? "?")).") {
-                    Toggle("Include a privacy payload", isOn: binding.options.includePrivacy).disabled(plan.codeRequirement == nil)
-                    ForEach(binding.privacy) { $p in
-                        Toggle(isOn: $p.included) {
-                            HStack {
-                                Text(p.title)
-                                Text(p.mdmLimit ?? p.evidence).font(.caption).foregroundStyle(p.mdmLimit == nil ? Color.secondary : Theme.warn)
-                            }
-                        }
-                        .disabled(!plan.options.includePrivacy || plan.codeRequirement == nil)
-                        .padding(.leading, 18)
-                        .tip(p.service == "Camera" || p.service == "Microphone" ? "On means DENY: MDM can't grant \(p.title), only block it."
-                             : p.service == "ScreenCapture" ? "On lets standard users approve screen recording themselves (MDM can't grant it)."
-                             : "\(p.service): allowed without asking the user. Evidence: \(p.evidence).")
-                    }
+                if !plan.systemExtensions.isEmpty {
+                    Toggle("Allow system extensions: " + plan.systemExtensions.map { "\($0.bundleID) (\($0.type))" }.joined(separator: ", "), isOn: binding.options.includeSystemExtensions)
+                        .tip("A system-extension policy payload for team \(plan.teamID ?? "?")")
                 }
-
-                if !plan.backgroundItems.isEmpty || !plan.systemExtensions.isEmpty {
-                    section("Background items and extensions", subtitle: "So users don't get “background item added” alerts or have to approve extensions.") {
-                        if !plan.backgroundItems.isEmpty {
-                            Toggle("Managed login items: " + plan.backgroundItems.map { "\($0.ruleType) \($0.value)" }.joined(separator: ", "), isOn: binding.options.includeBackgroundItems)
-                                .tip("A com.apple.servicemanagement payload: these launchd jobs and login items are allowed and users can't turn them off")
-                        }
-                        if !plan.systemExtensions.isEmpty {
-                            Toggle("Allow system extensions: " + plan.systemExtensions.map { "\($0.bundleID) (\($0.type))" }.joined(separator: ", "), isOn: binding.options.includeSystemExtensions)
-                                .tip("A system-extension policy payload for team \(plan.teamID ?? "?")")
-                        }
-                    }
-                }
-
-                section("Installer package", subtitle: "One .pkg that installs the settings script and a login agent, so the user logged in now gets the setup at once and every other user at their first login. Jamf and Intune (macOS app (PKG)) take it unsigned.") {
-                    Toggle("Build an installer package", isOn: $buildPackage)
-                    Toggle("Put this Mac's copy of \(plan.appName) in the package", isOn: $includeApp)
-                        .disabled(!buildPackage).padding(.leading, 18)
-                        .tip("Repackages the app as it is here (version \(plan.requirements.version ?? "?")). Check the vendor's licence allows it; the vendor's updater still handles updates.")
-                }
-
-                section("What the other Macs need", subtitle: plan.requirements.installSummary) {
-                    let risks = plan.requirements.risks
-                    if risks.isEmpty { Text("Nothing found that would stop it running on another Mac of the same kind.").font(.callout).foregroundStyle(.secondary) }
-                    ForEach(risks, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Theme.warn) }
-                    ForEach(plan.requirements.howToGetTheApp, id: \.self) { s in
-                        Text("\(s.platform): ").font(.callout.weight(.semibold)) + Text(s.text).font(.callout)
-                    }
-                }
-
-                section("What you'll get", subtitle: "Each file, what it's for, and what it can't do. guide.html in the export says the same with the steps for Jamf, Intune and by hand.") {
-                    var preview = plan
-                    let _ = preview.options.package = buildPackage
-                    ForEach(ExportArtifact.all(for: preview).filter { !$0.howTo.isEmpty }) { a in
-                        DisclosureGroup {
-                            VStack(alignment: .leading, spacing: 4) {
-                                ForEach(a.holds, id: \.self) { Text("• " + $0).font(.caption) }
-                                if !a.useFor.isEmpty { Text("Use it for: " + a.useFor.joined(separator: "; ")).font(.caption).foregroundStyle(.secondary) }
-                                if !a.cannot.isEmpty { Text("It can't: " + a.cannot.joined(separator: "; ")).font(.caption).foregroundStyle(Theme.warn) }
-                                ForEach(a.howTo, id: \.self) { s in
-                                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                        Text(s.platform + ":").font(.caption.weight(.semibold))
-                                        Text(s.text).font(.caption)
-                                        if let link = s.link, let url = URL(string: link) { Link("Docs", destination: url).font(.caption) }
-                                    }
-                                }
-                            }
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.leading, 4)
-                        } label: {
-                            HStack {
-                                Text(a.title).font(.callout.weight(.semibold))
-                                Text(a.file).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                                Spacer()
-                                Text(a.what).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                        }
-                    }
-                }
-
-                section("Other", subtitle: nil) {
-                    Toggle("Allow notifications (alerts, badges, sounds)", isOn: binding.options.includeNotifications)
-                        .tip("A notification settings payload, so users aren't asked")
-                    Toggle("Include secrets", isOn: binding.options.includeSecrets)
-                        .tip("Values that look like tokens, passwords, or keys. Leave this off unless every Mac should share them; profiles and scripts are readable by admins.")
-                }
-
-                if !plan.settings.notes.isEmpty {
+            }
+        }
+    }
+    @ViewBuilder private func packageSection(_ binding: Binding<DeployPlan>) -> some View {
+        let plan = binding.wrappedValue
+        section("Installer package", subtitle: "One .pkg that installs the settings script and a login agent, so the user logged in now gets the setup at once and every other user at their first login. Jamf and Intune (macOS app (PKG)) take it unsigned.") {
+            Toggle("Build an installer package", isOn: $buildPackage)
+            Toggle("Put this Mac's copy of \(plan.appName) in the package", isOn: $includeApp)
+                .disabled(!buildPackage).padding(.leading, 18)
+                .tip("Repackages the app as it is here (version \(plan.requirements.version ?? "?")). Check the vendor's licence allows it; the vendor's updater still handles updates.")
+        }
+    }
+    @ViewBuilder private func needsSection(_ binding: Binding<DeployPlan>) -> some View {
+        let plan = binding.wrappedValue
+        section("What the other Macs need", subtitle: plan.requirements.installSummary) {
+            let risks = plan.requirements.risks
+            if risks.isEmpty { Text("Nothing found that would stop it running on another Mac of the same kind.").font(.callout).foregroundStyle(.secondary) }
+            ForEach(risks, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Theme.warn) }
+            ForEach(plan.requirements.howToGetTheApp, id: \.self) { s in
+                Text("\(s.platform): ").font(.callout.weight(.semibold)) + Text(s.text).font(.callout)
+            }
+        }
+    }
+    @ViewBuilder private func artifactsSection(_ binding: Binding<DeployPlan>) -> some View {
+        let plan = binding.wrappedValue
+        section("What you'll get", subtitle: "Each file, what it's for, and what it can't do. guide.html in the export says the same with the steps for Jamf, Intune and by hand.") {
+            ForEach(artifacts(plan)) { a in
+                DisclosureGroup {
                     VStack(alignment: .leading, spacing: 4) {
-                        ForEach(plan.settings.notes, id: \.self) { Label($0, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary) }
+                        ForEach(a.holds, id: \.self) { Text("• " + $0).font(.caption) }
+                        if !a.useFor.isEmpty { Text("Use it for: " + a.useFor.joined(separator: "; ")).font(.caption).foregroundStyle(.secondary) }
+                        if !a.cannot.isEmpty { Text("It can't: " + a.cannot.joined(separator: "; ")).font(.caption).foregroundStyle(Theme.warn) }
+                        ForEach(a.howTo, id: \.self) { s in
+                            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                Text(s.platform + ":").font(.caption.weight(.semibold))
+                                Text(s.text).font(.caption)
+                                if let link = s.link, let url = URL(string: link) { Link("Docs", destination: url).font(.caption) }
+                            }
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 4)
+                } label: {
+                    HStack {
+                        Text(a.title).font(.callout.weight(.semibold))
+                        Text(a.file).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Text(a.what).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
             }
         }
+    }
+    @ViewBuilder private func otherSection(_ binding: Binding<DeployPlan>) -> some View {
+        let plan = binding.wrappedValue
+        section("Other", subtitle: nil) {
+            Toggle("Allow notifications (alerts, badges, sounds)", isOn: binding.options.includeNotifications)
+                .tip("A notification settings payload, so users aren't asked")
+            Toggle("Include secrets", isOn: binding.options.includeSecrets)
+                .tip("Values that look like tokens, passwords, or keys. Leave this off unless every Mac should share them; profiles and scripts are readable by admins.")
+        }
+    }
+    @ViewBuilder private func notesSection(_ binding: Binding<DeployPlan>) -> some View {
+        let plan = binding.wrappedValue
+        if !plan.settings.notes.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(plan.settings.notes, id: \.self) { Label($0, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary) }
+            }
+        }
+    }
+
+
+    /// The export's files as they would be written, with the package if it's chosen.
+    private func artifacts(_ plan: DeployPlan) -> [ExportArtifact] {
+        var preview = plan
+        preview.options.package = buildPackage
+        return ExportArtifact.all(for: preview).filter { !$0.howTo.isEmpty }
+    }
+
+    private func fileSummary(_ f: AppSettings.ConfigFile) -> String {
+        var parts = ["\(f.format), \(Format.bytes(UInt64(f.size)))", "\(f.settingCount) setting\(f.settingCount == 1 ? "" : "s")"]
+        if !f.stateKeys.isEmpty { parts.append("leaves out \(f.stateKeys.count) per-Mac key\(f.stateKeys.count == 1 ? "" : "s")") }
+        if !f.secretKeys.isEmpty { parts.append("\(f.secretKeys.count) secret\(f.secretKeys.count == 1 ? "" : "s") left out") }
+        if f.homePathCount > 0 { parts.append("\(f.homePathCount) home path\(f.homePathCount == 1 ? "" : "s") rewritten per user") }
+        if let why = f.skipReason { parts.append("off by default: \(why)") }
+        return parts.joined(separator: " · ")
     }
 
     private func preferenceRow(_ item: AppSettings.Item, domain d: AppSettings.Domain, plan: Binding<DeployPlan>) -> some View {
