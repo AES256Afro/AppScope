@@ -38,6 +38,7 @@ struct ExportConfigCommand {
           --notifications        Add a payload allowing its notifications
           --no-background        Leave out managed login items
           --no-files             Leave out the config-file deploy script
+          --no-guide             Don't write guide.html (README.txt is still written)
           --org <name>           PayloadOrganization (default: the owner in branding)
           --prefix <id>          Payload identifier prefix (default: \(AppScope.preferencesDomain))
           --sign <identity>      Sign the profile with this keychain identity (security cms)
@@ -70,6 +71,7 @@ struct ExportConfigCommand {
     var skip: [String] = []
     var privacy: String = "auto"
     var noFiles = false
+    var guide = true
     var addFiles: [String] = []
     var skipFiles: [String] = []
     var package: DeployPackage.Request?
@@ -93,6 +95,7 @@ struct ExportConfigCommand {
         options.includeNotifications = args.flag("--notifications")
         options.includeBackgroundItems = !args.flag("--no-background")
         noFiles = args.flag("--no-files")
+        guide = !args.flag("--no-guide")
         addFiles = keys(try args.option("--add-file")) ?? []
         skipFiles = keys(try args.option("--skip-file")) ?? []
         if args.flag("--no-script-prefs") { options.preferencesInScript = false }
@@ -182,7 +185,7 @@ struct ExportConfigCommand {
         }
         let s = Style.terminal
         if package != nil { FileHandle.standardError.write(Data(s.dim("Building the package\(package!.includeApp ? " with \(plan.appName) in it" : "")…\n").utf8)) }
-        let files = try plan.write(to: folder, profile: profile, sign: sign, package: package)
+        let files = try plan.write(to: folder, profile: profile, sign: sign, package: package, guide: guide)
         print(s.bold("\(plan.appName) (\(plan.bundleID))"))
         for line in plan.summary() { print("  " + line) }
         print("\nWrote \(folder.path.abbreviatingHome)/")
@@ -192,7 +195,10 @@ struct ExportConfigCommand {
                 print(s.yellow("\nThe package is unsigned: fine for Jamf and Intune's macOS app (PKG) type. To sign it, create a Developer ID Installer certificate at https://developer.apple.com/account/resources/certificates/add and export again."))
             }
         }
-        print(s.dim("\nOpen \(folder.appendingPathComponent(DeployPlan.FileName.guide).path.abbreviatingHome) for what each file is and how to use it with Jamf, Intune or by hand."))
+        if guide {
+            print(s.dim("\nOpen \(folder.appendingPathComponent(DeployPlan.FileName.guide).path.abbreviatingHome) for what each file is and how to use it with Jamf, Intune or by hand."))
+        }
+        print(s.dim("What each export choice is for, and how other kinds of apps deploy: appscope guide --open"))
         return 0
     }
 

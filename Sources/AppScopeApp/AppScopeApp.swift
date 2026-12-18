@@ -45,7 +45,13 @@ struct AppScopeApp: App {
                 Toggle("Group by App", isOn: $state.groupByApp).keyboardShortcut("g", modifiers: [.command, .option])
                 Menu("Sort By") { SortMenuItems().environmentObject(state) }
             }
+            CommandGroup(replacing: .help) { GuideMenuButton() }
         }
+
+        Window("\(AppScope.productName) Guide", id: GuideWebView.windowID) {
+            GuideWindow()
+        }
+        .defaultSize(width: 1100, height: 800)
 
         Settings {
             SettingsRoot().environmentObject(state).environmentObject(brand)

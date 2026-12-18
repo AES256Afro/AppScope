@@ -19,7 +19,9 @@ Picks up where `PLAN.md` §5 leaves off. M0 to M6 shipped in 0.1.0. Work lands a
 | G3 | How AppScope works | A one-page visual guide (`docs/guide/index.html`): what it does, the features, the workflow from inspecting to deploying to checking, what it can't do | Done (PR #6) |
 | E6 | Settings in databases | Read app settings kept in SQLite or LevelDB (common for Electron apps) and report them as "not deployable, set by hand" with the key names, so the guide lists exactly what a person must still do | Planned |
 | E7 | Compare two Macs | `appscope diff-config <export> ` on a target Mac shows each preference and file value that differs from the export, for support cases where "it works on mine" | Planned |
-| D | Demo on getnerp.com | appscope.getnerp.com shows the app's window over made-up processes, with an "All demos" link, and a card on the getnerp.com index | Planned |
+| D | Demo on getnerp.com | appscope.getnerp.com shows the app's window over made-up processes, with an "All demos" link, and a card on the getnerp.com index | Done (getnerp-demos edfa989) |
+| G4 | Help in the app | Help › AppScope Guide and `appscope guide`: what each export choice is for, how seven kinds of apps export and deploy, a worked example, signing; an ⓘ with documentation links on each export section; `--no-guide` and a toggle to skip `guide.html` | Done (this PR) |
+| P1 | Group by app | A "Group by app" view in the process list: one root row per app (the one Export Configuration works on, marked), its helpers nested under it and labelled by role (renderer, GPU, network, XPC service, login item), from the helper's place inside the app bundle, Electron's `--type=` argument and the parent PID; a small diagram of how they connect; rows keep their place while CPU changes | Planned |
 
 ## M7: privileged helper
 

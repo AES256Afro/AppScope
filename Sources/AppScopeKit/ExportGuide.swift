@@ -27,6 +27,11 @@ enum Docs {
     static let applePPPC = "https://support.apple.com/guide/deployment/privacy-preferences-policy-control-payload-dep38df53c2a/web"
     static let appleLoginItems = "https://support.apple.com/guide/deployment/managed-login-items-payload-settings-dep07b92494/web"
     static let installerCert = "https://developer.apple.com/account/resources/certificates/add"
+    static let jamfAppInstallers = "https://learn.jamf.com/r/en-US/jamf-pro-documentation-current/App_Installers"
+    static let intuneDMG = "https://learn.microsoft.com/en-us/intune/app-management/deployment/add-dmg-macos"
+    static let intuneLOB = "https://learn.microsoft.com/en-us/intune/app-management/deployment/add-lob-macos"
+    static let appleManagedApps = "https://support.apple.com/guide/deployment/distribute-managed-apps-dep575bfed86/web"
+    static let notarization = "https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution"
 }
 
 extension ExportArtifact {
@@ -212,6 +217,58 @@ extension ExportArtifact {
 
 /// A one-page, self-contained guide to an export (no scripts, no network needed).
 public enum ExportGuide {
+    /// The survey-map look shared by guide.html and the AppScope guide.
+    static let css = #"""
+:root{color-scheme:light dark;--sea:light-dark(#bfe3ee,#123341);--land:light-dark(#fbfbf2,#0d1c24);--card:light-dark(#ffffff,#132a35);--ink:light-dark(#13242e,#e6eef0);--soft:light-dark(#40525c,#a9bcc3);--brown:light-dark(#a8551b,#d9894f);--route:light-dark(#d6127e,#ff5fae);--line:light-dark(#d9d3c2,#24414d)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--land);color:var(--ink);font:16px/1.55 Overpass,"Avenir Next","Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{line-height:1.08;margin:0}
+h1{font-size:clamp(32px,5vw,50px);font-weight:800}
+h2{font-size:clamp(24px,3vw,32px);font-weight:800;margin-bottom:14px}
+h3{font-size:19px;font-weight:800}
+h4{font-size:14px;margin:14px 0 4px;color:var(--brown)}
+p{margin:8px 0;max-width:70ch}
+a{color:var(--route)}
+code{font:600 14px/1.3 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+ul,ol{margin:4px 0;padding-left:20px}
+li{margin:3px 0}
+.hero{background:var(--sea)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px 32px;align-items:center}
+.hero svg.map{grid-column:1/-1}
+.lede{font-size:18px;color:var(--soft)}
+.legend{background:var(--land);border:2px solid var(--brown);border-radius:6px;padding:18px}
+.figs{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.figs b{display:block;font-size:40px;line-height:1;color:var(--route)}
+.figs span{font-size:14px;color:var(--soft)}
+.meta{font-size:14px;color:var(--soft);margin-top:12px}
+svg.map{width:100%;height:auto;display:block;margin-top:8px}
+li,p{overflow-wrap:anywhere}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:18px}
+.card header{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.card header code{color:var(--route)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.steps li{margin:6px 0}
+.routes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:18px}
+.route{border-top:4px solid var(--route);padding-top:10px}
+.route ol{padding-left:22px}
+.needs{background:var(--sea)}
+.needs .wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:32px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;vertical-align:top;padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}
+th{width:9em;color:var(--brown);font-weight:700}
+.warn li{color:var(--ink)}
+.warn li::marker{color:var(--route)}
+.ok{color:var(--soft)}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:18px}
+.grid4 h3{color:var(--route)}
+.limits li{margin:6px 0}
+footer{font-size:14px;color:var(--soft)}
+@media(max-width:760px){.hero .wrap,.needs .wrap,.two{grid-template-columns:1fr}}
+"""#
+
     static func e(_ s: String) -> String {
         s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
@@ -317,54 +374,7 @@ public enum ExportGuide {
         <title>\(name) export guide</title>
         <meta name="description" content="What the \(name) export from AppScope holds and how to deploy it with Jamf Pro, Intune, another MDM or by hand.">
         <style>
-        :root{color-scheme:light dark;--sea:light-dark(#bfe3ee,#123341);--land:light-dark(#fbfbf2,#0d1c24);--card:light-dark(#ffffff,#132a35);--ink:light-dark(#13242e,#e6eef0);--soft:light-dark(#40525c,#a9bcc3);--brown:light-dark(#a8551b,#d9894f);--route:light-dark(#d6127e,#ff5fae);--line:light-dark(#d9d3c2,#24414d)}
-        *{box-sizing:border-box;min-width:0}
-        body{margin:0;background:var(--land);color:var(--ink);font:16px/1.55 Overpass,"Avenir Next","Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip}
-        .band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
-        .wrap{max-width:1240px;margin:0 auto}
-        h1,h2,h3{line-height:1.08;margin:0}
-        h1{font-size:clamp(32px,5vw,50px);font-weight:800}
-        h2{font-size:clamp(24px,3vw,32px);font-weight:800;margin-bottom:14px}
-        h3{font-size:19px;font-weight:800}
-        h4{font-size:14px;margin:14px 0 4px;color:var(--brown)}
-        p{margin:8px 0;max-width:70ch}
-        a{color:var(--route)}
-        code{font:600 14px/1.3 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
-        ul,ol{margin:4px 0;padding-left:20px}
-        li{margin:3px 0}
-        .hero{background:var(--sea)}
-        .hero .wrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px 32px;align-items:center}
-        .hero svg.map{grid-column:1/-1}
-        .lede{font-size:18px;color:var(--soft)}
-        .legend{background:var(--land);border:2px solid var(--brown);border-radius:6px;padding:18px}
-        .figs{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-        .figs b{display:block;font-size:40px;line-height:1;color:var(--route)}
-        .figs span{font-size:14px;color:var(--soft)}
-        .meta{font-size:14px;color:var(--soft);margin-top:12px}
-        svg.map{width:100%;height:auto;display:block;margin-top:8px}
-        li,p{overflow-wrap:anywhere}
-        .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:18px}
-        .card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:18px}
-        .card header{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
-        .card header code{color:var(--route)}
-        .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-        .steps li{margin:6px 0}
-        .routes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:18px}
-        .route{border-top:4px solid var(--route);padding-top:10px}
-        .route ol{padding-left:22px}
-        .needs{background:var(--sea)}
-        .needs .wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:32px}
-        table{border-collapse:collapse;width:100%}
-        th,td{text-align:left;vertical-align:top;padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}
-        th{width:9em;color:var(--brown);font-weight:700}
-        .warn li{color:var(--ink)}
-        .warn li::marker{color:var(--route)}
-        .ok{color:var(--soft)}
-        .grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:18px}
-        .grid4 h3{color:var(--route)}
-        .limits li{margin:6px 0}
-        footer{font-size:14px;color:var(--soft)}
-        @media(max-width:760px){.hero .wrap,.needs .wrap,.two{grid-template-columns:1fr}}
+        \(css)
         </style>
         </head>
         <body>

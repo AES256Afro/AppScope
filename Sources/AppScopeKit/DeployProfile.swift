@@ -499,11 +499,12 @@ extension DeployPlan {
 
     /// Writes everything into `folder`: <id>.mobileconfig, <id>.plist, apply-settings.sh,
     /// check-profile.yaml, the Jamf and Intune check scripts, guide.html, README.txt and
-    /// deploy-plan.json; with `package`, also the .pkg. Returns the files written. `home` is the
-    /// home folder the plan was made from (the one passed to `make`), which becomes each target user's.
+    /// deploy-plan.json; with `package`, also the .pkg; with `guide` false, no guide.html (README.txt
+    /// is always written). Returns the files written. `home` is the home folder the plan was made from
+    /// (the one passed to `make`), which becomes each target user's.
     @discardableResult
     public func write(to folder: URL, profile: InstallProfile, sign identity: String? = nil,
-                      package: DeployPackage.Request? = nil, home: String = AppSettings.home) throws -> [URL] {
+                      package: DeployPackage.Request? = nil, guide: Bool = true, home: String = AppSettings.home) throws -> [URL] {
         var plan = self
         if package != nil { plan.options.package = true }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -529,8 +530,8 @@ extension DeployPlan {
             pkg = try DeployPackage.build(plan: plan, exportFolder: folder, request: package, home: home)
             written.append(pkg!.url)
         }
-        let names = written.map(\.lastPathComponent) + [FileName.guide, FileName.readme, FileName.plan]
-        try save(FileName.guide, Data(ExportGuide.html(plan: plan, files: names, signedProfile: identity != nil, package: pkg).utf8))
+        let names = written.map(\.lastPathComponent) + (guide ? [FileName.guide] : []) + [FileName.readme, FileName.plan]
+        if guide { try save(FileName.guide, Data(ExportGuide.html(plan: plan, files: names, signedProfile: identity != nil, package: pkg).utf8)) }
         try save(FileName.readme, Data(plan.readme(files: names, signed: identity != nil, package: pkg).utf8))
         // A review file: this user's home shows as ~.
         let report = String(decoding: try LogExport.encoder(pretty: true).encode(plan.redactedForReport()), as: UTF8.self)
@@ -577,7 +578,7 @@ extension DeployPlan {
     func readme(files: [String], signed: Bool, package: DeployPackage.Result?) -> String {
         var out = """
         \(appName) \(requirements.version ?? "") (\(bundleID)): deployment files
-        Exported by \(AppScope.productName) \(AppScope.version), export \(exportID). Open guide.html for the full guide.
+        Exported by \(AppScope.productName) \(AppScope.version), export \(exportID).\(files.contains(FileName.guide) ? " Open guide.html for the full guide." : "")
 
         \(summary().map { "  " + $0 }.joined(separator: "\n"))
 
