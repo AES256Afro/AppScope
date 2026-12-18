@@ -293,13 +293,13 @@ Keep these identical across platforms so one team's tooling reads both.
 |---|---|---|
 | Captures folder (default) | `~/AppScope/Captures` | `%USERPROFILE%\AppScope\Captures` |
 | Checks folder (default) | `~/AppScope/Checks` | `%USERPROFILE%\AppScope\Checks` |
-| Saved settings | preferences domain `com.example.appscope` (placeholder) | `HKCU\Software\Example\AppScope` (placeholder) |
+| Saved settings | preferences domain `com.aes256.appscope` | `HKCU\Software\AES256Afro\AppScope` |
 | Managed settings (MDM) | configuration profile for the same domain | `HKLM\SOFTWARE\Policies\Example\AppScope` (ship an **ADMX/ADML** so admins can set it through Intune ADMX ingestion or GPO); a managed value always wins and the UI shows it locked |
 | Precedence | flag → environment variable → managed → saved → default | same: `--out`/`--checks` → `APPSCOPE_CAPTURES`/`APPSCOPE_CHECKS` → policy → saved → default |
 
 Setting keys (same names on both): `CapturesDirectory`, `CheckProfilesDirectory`, `BrandProductName`, `BrandOrganization`, `BrandLabel` (`none` hides it), `BrandPrimaryColor`, `BrandAccentColor` (hex `#RRGGBB`), `BrandLogoPath`, `Appearance` (`system | light | dark`). CLI names: `captures-dir`, `checks-dir`, `brand.name`, `brand.org`, `brand.label`, `brand.color`, `brand.accent`, `brand.logo`, `appearance`.
 
-The bundle ID, preferences domain, and org name are **placeholders** on the Mac too; settle the real ones once for both.
+The Mac uses bundle ID and preferences domain `com.aes256.appscope` and organization AES256Afro; use the same on Windows.
 
 ### 4.2 Evidence folder
 

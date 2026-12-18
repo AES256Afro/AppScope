@@ -174,7 +174,7 @@ func wordmarkSVG(dark: Bool) -> String {
     \(inner)
       </g>
       <text x="168" y="86" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="54" fill="\(text.hex)"><tspan font-weight="700">AppScope</tspan></text>
-      <text x="170" y="122" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="20" fill="\(sub)" fill-opacity="\(dark ? "0.8" : "1")">Process inspector · Platform Engineering</text>
+      <text x="170" y="122" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="20" fill="\(sub)" fill-opacity="\(dark ? "0.8" : "1")">Process inspector · AES256Afro</text>
     </svg>
 
     """
@@ -214,7 +214,7 @@ func wordmarkPNG(dark: Bool) -> Data {
         ctx.restoreGState()
     }
     text([("AppScope", "HelveticaNeue-Bold")], size: 54, color: dark ? cg(white) : cg(brandBlue), at: CGPoint(x: 168, y: 86))
-    text([("Process inspector · Platform Engineering", "HelveticaNeue")], size: 20,
+    text([("Process inspector · AES256Afro", "HelveticaNeue")], size: 20,
          color: dark ? cg(white, 0.8) : CGColor(srgbRed: 0x5B / 255, green: 0x64 / 255, blue: 0x72 / 255, alpha: 1), at: CGPoint(x: 170, y: 122))
     return png(ctx.makeImage()!)
 }

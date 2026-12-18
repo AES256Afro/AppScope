@@ -29,8 +29,8 @@ public struct DeployPlan: Codable, Sendable {
         public var includeNotifications = false
         /// Put secrets in the exports (off: they're left out or redacted).
         public var includeSecrets = false
-        /// "com.example.appscope" style prefix for payload identifiers.
-        public var identifierPrefix = "com.example.appscope"
+        /// "com.aes256.appscope" style prefix for payload identifiers.
+        public var identifierPrefix = "com.aes256.appscope"
         public var organization = AppScope.organization
         public init() {}
     }

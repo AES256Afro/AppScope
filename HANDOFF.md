@@ -2,7 +2,7 @@
 
 **Version:** 0.1.0 · **Platform:** macOS 13+ · **Language:** Swift 5.9 / SwiftUI · **Dependencies:** none (Apple frameworks only)
 
-This package is a clean, organization-neutral copy of AppScope: full source, tests, docs, and brand artwork. All names, identifiers, and colors are placeholders you can replace with your own (see [Make it yours](#make-it-yours)).
+This package is a clean copy of AppScope: full source, tests, docs, and brand artwork. Since the rebrand (`docs/ROADMAP.md`, M6.1) it ships as AES256Afro's, bundle ID `com.aes256.appscope`, MIT licence. Colors are still the neutral palette (see [Make it yours](#make-it-yours)).
 
 ---
 
@@ -51,6 +51,8 @@ Try the CLI:
 | M8: `appscope tui`, polish | Not started |
 | M9: release (Developer ID signing, notarized `.pkg`, Homebrew tap, MDM guide) | Not started |
 
+The plan from here, with done-when criteria per milestone, is `docs/ROADMAP.md`.
+
 Verified for this package: `make test` (108 tests in 32 suites, all passing) and `make app` both succeed on macOS 26 with the rebranded sources and regenerated artwork.
 
 Known limits without the helper (M7): processes owned by other users or root show less detail (no environment, partial open-file and log data).
@@ -77,17 +79,17 @@ PLAN.md                  original design, architecture, milestones, risks
 
 ## 5. Make it yours
 
-Every value below is a placeholder. Change them in one pass before shipping.
+Chosen values since M6.1: product AppScope, organization AES256Afro, bundle ID and preferences domain `com.aes256.appscope`, test installers `com.aes256.appscope.sample`. Colors and artwork are still the neutral defaults. To change any of them, edit:
 
-| What | Where | Placeholder |
+| What | Where | Value |
 |---|---|---|
 | Product name | `Sources/AppScopeKit/Version.swift` (`defaultProductName`), `Packaging/Info.plist` | AppScope |
-| Organization line | `Version.swift` (`defaultOrganization`), `Packaging/Info.plist` (copyright), `branding/make-brand.swift` (wordmark subtitle) | Platform Engineering |
-| Bundle ID and preferences domain | `Version.swift` (`preferencesDomain`), `Packaging/Info.plist`, `Sources/AppScopeKit/DeployProfile.swift` (`identifierPrefix`) | `com.example.appscope` |
-| Test-installer identifiers | `scripts/make-test-installers.sh`, `scripts/remove-test-installs.sh` | `com.example.appscope.sample` |
+| Organization line | `Version.swift` (`defaultOrganization`), `Packaging/Info.plist` (copyright), `branding/make-brand.swift` (wordmark subtitle) | AES256Afro |
+| Bundle ID and preferences domain | `Version.swift` (`preferencesDomain`), `Packaging/Info.plist`, `Sources/AppScopeKit/DeployProfile.swift` (`identifierPrefix`) | `com.aes256.appscope` |
+| Test-installer identifiers | `scripts/make-test-installers.sh`, `scripts/remove-test-installs.sh` | `com.aes256.appscope.sample` |
 | Brand colors | `Sources/AppScopeKit/Branding.swift` defaults, `branding/make-brand.swift` palette, `ui-mockup.html` | Blue `#1E3A5F`, accent `#E8590C` |
-| Icon and wordmarks | Edit `branding/make-brand.swift`, then `make brand` | — |
-| Windows registry paths | `docs/WINDOWS-PORT.md` §4 | `HKCU\Software\Example\AppScope` |
+| Icon and wordmarks | Edit `branding/make-brand.swift`, then `make brand` | (generated) |
+| Windows registry paths | `docs/WINDOWS-PORT.md` §4 | `HKCU\Software\AES256Afro\AppScope` |
 
 The name, organization, label, colors, and logo can also be changed **at runtime** without rebuilding, per user (`appscope config brand.name "…"`) or fleet-wide through an MDM configuration profile for the preferences domain. See `branding/BRANDING.md`.
 
@@ -104,8 +106,8 @@ After changing colors, update the expectations in `Tests/AppScopeKitTests/Eviden
 
 ## 7. Before wider release
 
-- [ ] Replace the placeholders in §5
-- [ ] Choose a licence and add a `LICENSE` file (none is included)
+- [x] Replace the placeholders in §5 (colors kept)
+- [x] Choose a licence and add a `LICENSE` file (MIT)
 - [ ] Developer ID signing and notarization (`make app` only ad-hoc signs)
 - [ ] Decide whether exported evidence needs a header or marking for your organization
 - [ ] Review what evidence contains before sharing it: usernames, hostnames, paths, and the machine's process list
