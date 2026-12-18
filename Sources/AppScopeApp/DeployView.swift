@@ -14,6 +14,7 @@ struct DeployView: View {
     @State private var showState = false
     @State private var buildPackage = false
     @State private var includeApp = false
+    @State private var includeGuide = true
     @State private var working = false
 
     var body: some View {
@@ -68,6 +69,7 @@ struct DeployView: View {
                 packageSection(binding)
                 needsSection(binding)
                 artifactsSection(binding)
+                guideSection
                 otherSection(binding)
                 notesSection(binding)
             }
@@ -76,7 +78,7 @@ struct DeployView: View {
 
     @ViewBuilder private func preferencesSection(_ binding: Binding<DeployPlan>) -> some View {
         let plan = binding.wrappedValue
-        section("Preferences", subtitle: "Read by the app through macOS preferences, so a profile can set them.") {
+        section("Preferences", subtitle: "Read by the app through macOS preferences, so a profile can set them.", help: ExportHelp.preferences) {
             Picker("Apply as", selection: binding.options.preferenceMode) {
                 Text("Managed (users can't change them)").tag(DeployPlan.PreferenceMode.managed)
                 Text("Set once (users can change them)").tag(DeployPlan.PreferenceMode.setOnce)
@@ -107,7 +109,7 @@ struct DeployView: View {
     @ViewBuilder private func filesSection(_ binding: Binding<DeployPlan>) -> some View {
         let plan = binding.wrappedValue
         if !plan.settings.files.isEmpty {
-            section("Config files", subtitle: "Kept in files, which a profile can't set. They go in apply-settings.sh: JSON is merged into the target's file, so its other keys and its own secrets stay, and paths in this home folder become each target user's.") {
+            section("Config files", subtitle: "Kept in files, which a profile can't set. They go in apply-settings.sh: JSON is merged into the target's file, so its other keys and its own secrets stay, and paths in this home folder become each target user's.", help: ExportHelp.configFiles) {
                 ForEach(plan.settings.files) { f in
                     Toggle(isOn: Binding(
                         get: { binding.wrappedValue.selectedFiles.contains(f.path) },
@@ -129,7 +131,7 @@ struct DeployView: View {
     }
     @ViewBuilder private func privacySection(_ binding: Binding<DeployPlan>) -> some View {
         let plan = binding.wrappedValue
-        section("Privacy permissions (PPPC)", subtitle: plan.codeRequirement == nil ? "The app isn't signed, so a privacy payload can't identify it." : "From the usage descriptions in its Info.plist. Pinned to its code signature (team \(plan.teamID ?? "?")).") {
+        section("Privacy permissions (PPPC)", subtitle: plan.codeRequirement == nil ? "The app isn't signed, so a privacy payload can't identify it." : "From the usage descriptions in its Info.plist. Pinned to its code signature (team \(plan.teamID ?? "?")).", help: ExportHelp.privacy) {
             Toggle("Include a privacy payload", isOn: binding.options.includePrivacy).disabled(plan.codeRequirement == nil)
             ForEach(binding.privacy) { $p in
                 Toggle(isOn: $p.included) {
@@ -149,7 +151,7 @@ struct DeployView: View {
     @ViewBuilder private func backgroundSection(_ binding: Binding<DeployPlan>) -> some View {
         let plan = binding.wrappedValue
         if !plan.backgroundItems.isEmpty || !plan.systemExtensions.isEmpty {
-            section("Background items and extensions", subtitle: "So users don't get “background item added” alerts or have to approve extensions.") {
+            section("Background items and extensions", subtitle: "So users don't get “background item added” alerts or have to approve extensions.", help: ExportHelp.background) {
                 if !plan.backgroundItems.isEmpty {
                     Toggle("Managed login items: " + plan.backgroundItems.map { "\($0.ruleType) \($0.value)" }.joined(separator: ", "), isOn: binding.options.includeBackgroundItems)
                         .tip("A com.apple.servicemanagement payload: these launchd jobs and login items are allowed and users can't turn them off")
@@ -163,7 +165,7 @@ struct DeployView: View {
     }
     @ViewBuilder private func packageSection(_ binding: Binding<DeployPlan>) -> some View {
         let plan = binding.wrappedValue
-        section("Installer package", subtitle: "One .pkg that installs the settings script and a login agent, so the user logged in now gets the setup at once and every other user at their first login. Jamf and Intune (macOS app (PKG)) take it unsigned.") {
+        section("Installer package", subtitle: "One .pkg that installs the settings script and a login agent, so the user logged in now gets the setup at once and every other user at their first login. Jamf and Intune (macOS app (PKG)) take it unsigned.", help: ExportHelp.package) {
             Toggle("Build an installer package", isOn: $buildPackage)
             Toggle("Put this Mac's copy of \(plan.appName) in the package", isOn: $includeApp)
                 .disabled(!buildPackage).padding(.leading, 18)
@@ -172,7 +174,7 @@ struct DeployView: View {
     }
     @ViewBuilder private func needsSection(_ binding: Binding<DeployPlan>) -> some View {
         let plan = binding.wrappedValue
-        section("What the other Macs need", subtitle: plan.requirements.installSummary) {
+        section("What the other Macs need", subtitle: plan.requirements.installSummary, help: ExportHelp.needs) {
             let risks = plan.requirements.risks
             if risks.isEmpty { Text("Nothing found that would stop it running on another Mac of the same kind.").font(.callout).foregroundStyle(.secondary) }
             ForEach(risks, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Theme.warn) }
@@ -183,7 +185,7 @@ struct DeployView: View {
     }
     @ViewBuilder private func artifactsSection(_ binding: Binding<DeployPlan>) -> some View {
         let plan = binding.wrappedValue
-        section("What you'll get", subtitle: "Each file, what it's for, and what it can't do. guide.html in the export says the same with the steps for Jamf, Intune and by hand.") {
+        section("What you'll get", subtitle: "Each file, what it's for, and what it can't do. guide.html in the export says the same with the steps for Jamf, Intune and by hand.", help: ExportHelp.checks) {
             ForEach(artifacts(plan)) { a in
                 DisclosureGroup {
                     VStack(alignment: .leading, spacing: 4) {
@@ -211,8 +213,13 @@ struct DeployView: View {
             }
         }
     }
+    private var guideSection: some View {
+        section("Deployment guide", subtitle: "A one-page guide to this export for whoever runs Jamf or Intune: what each file holds, the route for each MDM, and what the other Macs need. README.txt has the same as text and is always written.", help: ExportHelp.guide) {
+            Toggle("Write guide.html and open it after exporting", isOn: $includeGuide)
+            GuideLink(label: "How other kinds of apps export and deploy, and signing", anchor: "kinds")
+        }
+    }
     @ViewBuilder private func otherSection(_ binding: Binding<DeployPlan>) -> some View {
-        let plan = binding.wrappedValue
         section("Other", subtitle: nil) {
             Toggle("Allow notifications (alerts, badges, sounds)", isOn: binding.options.includeNotifications)
                 .tip("A notification settings payload, so users aren't asked")
@@ -267,9 +274,12 @@ struct DeployView: View {
         .tip("\(item.value.typeName)" + (item.reason.map { " · \($0)" } ?? " · a setting"))
     }
 
-    private func section<C: View>(_ title: String, subtitle: String?, @ViewBuilder _ body: () -> C) -> some View {
+    private func section<C: View>(_ title: String, subtitle: String?, help: ExportHelpTopic? = nil, @ViewBuilder _ body: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.headline)
+            HStack(spacing: 6) {
+                Text(title).font(.headline)
+                if let help { ExportHelpButton(topic: help) }
+            }
             if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             body()
         }
@@ -290,7 +300,7 @@ struct DeployView: View {
                 .tip("Save just the configuration profile")
             if working { ProgressView().controlSize(.small) }
             Button("Export All…") { exportAll() }.keyboardShortcut(.defaultAction).disabled(plan == nil || working)
-                .tip("Write the profile, settings script, check scripts, guide and README (and the package, if chosen) to <captures>/<app>/Deploy/<date_time>/, then open the guide")
+                .tip("Write the profile, settings script, check scripts, guide and README (and the package, if chosen) to <captures>/<app>/Deploy/<date_time>/, then open the guide (or the folder, without one)")
         }
     }
 
@@ -298,21 +308,27 @@ struct DeployView: View {
         guard let plan else { return }
         let profile = self.profile
         let package = buildPackage ? DeployPackage.Request(includeApp: includeApp) : nil
+        let guide = includeGuide
         working = true
         // Building a package (and copying the app into it) takes seconds to minutes: off the main thread.
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Result { () -> (URL, [URL]) in
                 let app = EvidenceFolder.appName(bundle: profile.bundle, processName: plan.appName)
                 let folder = try EvidenceFolder(app: "Deploy", root: CaptureRoot.resolve().url.appendingPathComponent(EvidenceFolder.safeName(app))).url
-                return (folder, try plan.write(to: folder, profile: profile, package: package))
+                return (folder, try plan.write(to: folder, profile: profile, package: package, guide: guide))
             }
             Task { @MainActor in
                 working = false
                 switch result {
                 case .success(let (folder, files)):
                     dismiss()
-                    NSWorkspace.shared.open(folder.appendingPathComponent(DeployPlan.FileName.guide))
-                    state.show("Exported \(files.count + 3) files for \(plan.appName) and opened the guide.", actionTitle: "Show") { NSWorkspace.shared.open(folder) }
+                    if guide {
+                        NSWorkspace.shared.open(folder.appendingPathComponent(DeployPlan.FileName.guide))
+                        state.show("Exported \(files.count) files for \(plan.appName) and opened the guide.", actionTitle: "Show") { NSWorkspace.shared.open(folder) }
+                    } else {
+                        NSWorkspace.shared.open(folder)
+                        state.show("Exported \(files.count) files for \(plan.appName).")
+                    }
                 case .failure(let e):
                     self.error = "Couldn't export: \(e)"
                 }
