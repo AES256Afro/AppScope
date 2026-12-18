@@ -31,7 +31,7 @@ struct CheckCommand {
     EXIT STATUS:
       0  everything passed (warnings allowed unless --strict)
       1  a check failed
-      2  a profile couldn't be read, or there are no profiles
+      2  a profile couldn't be read, there are no profiles, or no such process
       64 usage error
 
     A PROFILE:

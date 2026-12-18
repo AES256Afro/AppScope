@@ -37,13 +37,19 @@ enum Shell {
         }
 
         // Drain both pipes concurrently so a chatty tool can't fill a buffer and stall.
-        final class Box { var data = Data() }
+        final class Box: @unchecked Sendable {
+            private let lock = NSLock()
+            private var buffer = Data()
+            func append(_ d: Data) { lock.lock(); buffer.append(d); lock.unlock() }
+            var data: Data { lock.lock(); defer { lock.unlock() }; return buffer }
+        }
         let outBox = Box(), errBox = Box()
         let group = DispatchGroup()
         for (pipe, box) in [(out, outBox), (err, errBox)] {
             group.enter()
             onThread {
-                box.data = pipe.fileHandleForReading.readDataToEndOfFile()
+                let handle = pipe.fileHandleForReading
+                while case let chunk = handle.availableData, !chunk.isEmpty { box.append(chunk) }
                 group.leave()
             }
         }
@@ -59,7 +65,10 @@ enum Shell {
                 exited.wait()
             }
         }
-        group.wait()
+        // A background child that inherited the pipes (`agent &` in a postinstall script) keeps
+        // them open after the tool exits. Take what arrived instead of waiting for it; the reader
+        // threads end when that child does.
+        _ = group.wait(timeout: .now() + 5)
 
         return ShellResult(status: process.terminationStatus,
                            stdout: String(decoding: outBox.data, as: UTF8.self),

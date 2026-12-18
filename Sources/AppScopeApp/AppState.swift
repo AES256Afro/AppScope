@@ -73,16 +73,20 @@ final class AppState: ObservableObject {
     init() {
         queue.async { [sampler] in sampler.prime() }
         refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+        let t = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
         // Re-filter immediately when the filter or sort changes.
         Publishers.CombineLatest3($filter, $onlyMine, $sortOrder)
             .dropFirst()
             .sink { [weak self] _, _, _ in Task { @MainActor in self?.applyFilter() } }
             .store(in: &cancellables)
+        // Arrowing down the list would otherwise start a profile and a `log show` per row passed.
         $selection
             .removeDuplicates()
+            .debounce(for: .milliseconds(200), scheduler: RunLoop.main)
             .sink { [weak self] pid in Task { @MainActor in self?.select(pid) } }
             .store(in: &cancellables)
     }

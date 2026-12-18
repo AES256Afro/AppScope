@@ -53,7 +53,7 @@ final class DetailModel: ObservableObject {
     /// History window loaded when the process is selected.
     static let historyWindow: TimeInterval = 600
     /// Most entries kept in memory; older ones drop off the top.
-    static let maxLines = 5000
+    nonisolated static let maxLines = 5000
 
     private var collector: LogCollector?
     private nonisolated let pending = EventBuffer()
@@ -124,10 +124,18 @@ final class DetailModel: ObservableObject {
                     self.logs.notes = collector.plan.notes + collector.errors
                     self.append(history)
                     self.logs.loading = false
-                    collector.follow(emit: { [weak self] e in self?.enqueue(e) }, finished: {})
-                    self.flushTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+                    // follow() starts `log stream`, opens every tailed file and scans the crash
+                    // report folders: off the main thread. If the selection moved on meanwhile, stop it.
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        collector.follow(emit: { [weak self] e in self?.enqueue(e) }, finished: {})
+                        Task { @MainActor in if self.stopped { collector.stop() } }
+                    }
+                    let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
                         Task { @MainActor in self?.flush() }
                     }
+                    // .common, so the log keeps flowing while the user scrolls or holds a menu open.
+                    RunLoop.main.add(timer, forMode: .common)
+                    self.flushTimer = timer
                 }
             } catch {
                 Task { @MainActor in
@@ -172,7 +180,7 @@ final class DetailModel: ObservableObject {
     }
 
     /// Called from the collector's background queue.
-    nonisolated func enqueue(_ e: LogEvent) { pending.append(e) }
+    nonisolated func enqueue(_ e: LogEvent) { pending.append(e, cap: Self.maxLines) }
 
     private func flush() {
         guard !logs.paused else { return }
@@ -206,7 +214,13 @@ final class EventBuffer: @unchecked Sendable {
     private let lock = NSLock()
     private var events: [LogEvent] = []
 
-    func append(_ e: LogEvent) { lock.lock(); events.append(e); lock.unlock() }
+    /// Keeps at most about `cap` events: while the view is paused nothing drains this, and a
+    /// chatty daemon would otherwise fill memory. The oldest go first, as they would on screen.
+    func append(_ e: LogEvent, cap: Int) {
+        lock.lock(); defer { lock.unlock() }
+        events.append(e)
+        if events.count > cap * 2 { events.removeFirst(events.count - cap) }
+    }
 
     func drain() -> [LogEvent] {
         lock.lock(); defer { lock.unlock() }

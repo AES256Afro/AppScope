@@ -74,8 +74,21 @@ enum Actions {
             case .text: try LogExport.text(events, header: model.header).write(to: url)
             case .json: try LogExport.json(events).write(to: url)
             case .ndjson: try LogExport.ndjson(events).write(to: url)
-            case .zip: try LogExport.writeZip(events, header: model.header, target: model.target, since: model.since,
-                                              notes: model.logNotes, to: url)
+            case .zip:
+                // ditto can take a while on a big export: keep the window responsive.
+                let (header, target, since, notes) = (model.header, model.target, model.since, model.logNotes)
+                state.show("Exporting \(events.count) entries…")
+                DispatchQueue.global(qos: .userInitiated).async {
+                    do {
+                        try LogExport.writeZip(events, header: header, target: target, since: since, notes: notes, to: url)
+                        Task { @MainActor in
+                            state.show("Exported \(events.count) entries to \(url.lastPathComponent)", actionTitle: "Show in Finder") { reveal(url.path) }
+                        }
+                    } catch {
+                        Task { @MainActor in state.show("Export failed: \(error.localizedDescription)", isError: true) }
+                    }
+                }
+                return
             }
             state.show("Exported \(events.count) entries to \(url.lastPathComponent)", actionTitle: "Show in Finder") { reveal(url.path) }
         } catch {

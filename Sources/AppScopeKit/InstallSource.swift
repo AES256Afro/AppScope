@@ -119,6 +119,7 @@ public enum InstallSource {
     static func parsePkgutil(_ text: String) -> [PackageReceipt] {
         var receipts: [PackageReceipt] = []
         var current: [String: String] = [:]
+        var headerVolume: String?
         func flush() {
             if let id = current["pkgid"] {
                 receipts.append(PackageReceipt(
@@ -126,17 +127,22 @@ public enum InstallSource {
                     installDate: current["install-time"].flatMap(TimeInterval.init).map(Date.init(timeIntervalSince1970:)),
                     volume: current["volume"], matchedBy: "file", installedTo: nil))
             }
-            current = [:]
+            current = headerVolume.map { ["volume": $0] } ?? [:]
         }
+        // One `volume`/`path` header, then a block per owning package (blank-line separated); older
+        // macOS repeated the header per block. A new pkgid or volume closes the previous block.
         for line in text.split(separator: "\n") {
             guard let colon = line.firstIndex(of: ":") else { continue }
             let key = line[..<colon].trimmingCharacters(in: .whitespaces)
             let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-            if key == "volume", !current.isEmpty { flush() }
+            if key == "volume" {
+                if current["pkgid"] != nil { flush() }
+                headerVolume = value
+            }
+            if key == "pkgid", current["pkgid"] != nil { flush() }
             current[key] = value
         }
         flush()
-        // The `volume`/`path` lines precede each pkgid, so a lone volume header yields nothing.
         return receipts
     }
 

@@ -9,7 +9,9 @@ final class InstallModel: ObservableObject {
     enum Phase: Equatable { case inspecting, ready, installing, done, failed(String) }
 
     let path: String
-    @Published private(set) var phase: Phase = .inspecting
+    @Published private(set) var phase: Phase = .inspecting {
+        didSet { QuitGuard.set("An install is being recorded; quitting now loses its report.", active: phase == .installing) }
+    }
     @Published private(set) var preflight: PackagePreflight?
     @Published private(set) var status = ""
     @Published private(set) var report: InstallReport?
@@ -181,7 +183,9 @@ struct ReportSummary: View {
 /// Watch for Installs, owned by AppState: reports land in the captures folder and show as toasts.
 @MainActor
 final class InstallWatchController: ObservableObject {
-    @Published private(set) var watching = false
+    @Published private(set) var watching = false {
+        didSet { QuitGuard.set("Watch for Installs is on; quitting stops it.", active: watching) }
+    }
     @Published private(set) var lastEvent = ""
     private var watcher: InstallWatcher?
     var onReport: ((InstallReport, URL) -> Void)?

@@ -478,7 +478,10 @@ extension CheckProfile {
         var mult = 1.0
         if let last = t.last, let m = units[last] { mult = m; t = String(t.dropLast()) }
         guard let n = Double(t.trimmingCharacters(in: .whitespaces)), n >= 0 else { return nil }
-        return UInt64(n * mult)
+        let bytes = n * mult
+        // UInt64(_:) traps on infinity, NaN and anything past 2^64 (`inf`, `99999999T`).
+        guard bytes.isFinite, bytes < 0x1p64 else { return nil }
+        return UInt64(bytes)
     }
 
     /// Shell-style `*` and `?` match; a pattern without wildcards also matches anything inside it

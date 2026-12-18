@@ -159,14 +159,31 @@ public final class InstallSession: @unchecked Sendable {
         case .copy:
             let dest = options.applicationsFolder + "/" + (target as NSString).lastPathComponent
             say("Copying \((target as NSString).lastPathComponent) to \(options.applicationsFolder)…")
-            if FileManager.default.fileExists(atPath: dest) {
-                do { try FileManager.default.trashItem(at: URL(fileURLWithPath: dest), resultingItemURL: nil); output.append("Moved the old copy of \(dest) to the Trash.") }
-                catch { recorder.stop(); throw InstallError.failed("couldn't replace \(dest): \(error.localizedDescription)") }
-            }
-            let r = Shell.run("/usr/bin/ditto", [target, dest], timeout: 3_600)
+            // Copy beside the destination first; the old copy goes to the Trash only once the new
+            // one is complete, so a failed copy leaves the installed app in place.
+            let staging = options.applicationsFolder + "/.appscope-\(UUID().uuidString.prefix(8))-" + (target as NSString).lastPathComponent
+            let r = Shell.run("/usr/bin/ditto", [target, staging], timeout: 3_600)
             output += ((r?.stdout ?? "") + (r?.stderr ?? "")).split(separator: "\n").map(String.init)
             status = r?.status
             succeeded = r?.succeeded == true
+            if succeeded {
+                var trashed: NSURL?
+                do {
+                    if FileManager.default.fileExists(atPath: dest) {
+                        try FileManager.default.trashItem(at: URL(fileURLWithPath: dest), resultingItemURL: &trashed)
+                        output.append("Moved the old copy of \(dest) to the Trash.")
+                    }
+                    try FileManager.default.moveItem(atPath: staging, toPath: dest)
+                } catch {
+                    try? FileManager.default.removeItem(atPath: staging)
+                    if let trashed = trashed as URL?, !FileManager.default.fileExists(atPath: dest) {
+                        try? FileManager.default.moveItem(at: trashed, to: URL(fileURLWithPath: dest))
+                    }
+                    recorder.stop(); throw InstallError.failed("couldn't replace \(dest): \(error.localizedDescription)")
+                }
+            } else {
+                try? FileManager.default.removeItem(atPath: staging)
+            }
         case .observed:
             break
         }

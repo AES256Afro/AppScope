@@ -48,13 +48,31 @@ public struct LogFormatter {
         let tag = Format.truncateMiddle(e.source.tag, to: Self.tagWidth)
             .padding(toLength: Self.tagWidth, withPad: " ", startingAt: 0)
         let context = [e.subsystem, e.category].compactMap { $0 }.joined(separator: ":")
-        let lines = e.message.split(separator: "\n", omittingEmptySubsequences: false)
+        let lines = Self.printable(e.message).split(separator: "\n", omittingEmptySubsequences: false)
         var out = dim(time) + "  " + level + " " + dim(tag) + " "
         if !context.isEmpty { out += dim("[\(context)] ") }
         out += lines.first.map(String.init) ?? ""
         let indent = String(repeating: " ", count: time.count + 2 + 7 + Self.tagWidth + 1)
         for l in lines.dropFirst() { out += "\n" + indent + l }
         return out
+    }
+}
+
+extension LogFormatter {
+    /// Any app can write escape sequences into its own log (OSC 52 sets the clipboard, others
+    /// retitle the window). Shown as text, never passed to the reader's terminal.
+    static func printable(_ s: String) -> String {
+        guard s.unicodeScalars.contains(where: { ($0.value < 0x20 && $0 != "\n" && $0 != "\t") || (0x7F...0x9F).contains($0.value) }) else { return s }
+        var out = String.UnicodeScalarView()
+        for u in s.unicodeScalars {
+            switch u.value {
+            case 0x1B: out.append("\u{241B}") // ␛
+            case 0x0A, 0x09: out.append(u)
+            case 0..<0x20, 0x7F...0x9F: out.append("\u{FFFD}")
+            default: out.append(u)
+            }
+        }
+        return String(out)
     }
 }
 

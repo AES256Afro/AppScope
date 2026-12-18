@@ -48,7 +48,7 @@ Try the CLI:
 |---|---|
 | M0–M6: scaffolding, process list, install profile, logs, capture/export, GUI app, health checks | **Done**; also `export-config`, `install`, `watch`, `config` |
 | M7: privileged helper (`SMAppService` + XPC) for root processes | Not started |
-| M8: `appscope tui`, polish | Not started |
+| M8: `appscope tui` | **Done** (state and drawing in `AppScopeKit/TUI.swift`, terminal handling in `appscope/TUICommand.swift`) |
 | M9: release (Developer ID signing, notarized `.pkg`, Homebrew tap, MDM guide) | Not started |
 
 The plan from here, with done-when criteria per milestone, is `docs/ROADMAP.md`.

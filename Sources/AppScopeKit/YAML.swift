@@ -62,14 +62,26 @@ public indirect enum YAML: Equatable, Sendable {
 
     struct Line { var indent: Int; var text: String; var number: Int }
 
-    /// Removes a `#` comment that isn't inside quotes.
+    /// Removes a `#` comment that isn't inside quotes. A quote opens a quoted scalar only where
+    /// a value can start (after `: `, `- `, `[`, `{`, `,` or at the line start), so the
+    /// apostrophe in `/Applications/Bob's Tool.app` is plain text. `\"` stays inside "…".
     static func stripComment(_ s: String) -> String {
         var quote: Character?
         var prev: Character = " "
-        for (i, c) in s.enumerated() {
-            if let q = quote { if c == q { quote = nil } }
-            else if c == "\"" || c == "'" { quote = c }
-            else if c == "#", prev == " " { return String(s.prefix(i)) }
+        var escaped = false
+        let starts: Set<Character> = [" ", "\t", ":", "-", "[", "{", ","]
+        let chars = Array(s)
+        for (i, c) in chars.enumerated() {
+            if let q = quote {
+                if escaped { escaped = false }
+                else if q == "\"" && c == "\\" { escaped = true }
+                else if q == "'" && c == "'" && i + 1 < chars.count && chars[i + 1] == "'" { escaped = true } // 'it''s'
+                else if c == q { quote = nil }
+            } else if (c == "\"" || c == "'") && starts.contains(prev) {
+                quote = c
+            } else if c == "#", prev == " " || prev == "\t" {
+                return String(s.prefix(i))
+            }
             prev = c
         }
         return s
@@ -178,6 +190,7 @@ public indirect enum YAML: Equatable, Sendable {
             guard t.count >= 2, t.last == f else { throw YAMLError(line: line, message: "unclosed quote") }
             var inner = String(t.dropFirst().dropLast())
             if f == "\"" { inner = inner.replacingOccurrences(of: "\\\"", with: "\"").replacingOccurrences(of: "\\\\", with: "\\") }
+            else { inner = inner.replacingOccurrences(of: "''", with: "'") }
             return .scalar(inner)
         }
         if t.hasPrefix("&") || t.hasPrefix("*") || t.hasPrefix("!") || t.hasPrefix("|") || t.hasPrefix(">") {
