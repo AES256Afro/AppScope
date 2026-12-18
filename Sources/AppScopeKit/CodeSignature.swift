@@ -108,7 +108,7 @@ enum CodeSignature {
 
 extension CodeSignature {
     /// The code's designated requirement as text (`identifier "x" and anchor apple generic and …`):
-    /// what a privacy (PPPC) payload uses to recognise the app.
+    /// what a privacy (PPPC) payload uses to recognize the app.
     static func designatedRequirement(path: String) -> String? {
         var codeRef: SecStaticCode?
         guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &codeRef) == errSecSuccess, let code = codeRef else { return nil }

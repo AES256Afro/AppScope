@@ -169,7 +169,7 @@ struct DeployView: View {
             Toggle("Build an installer package", isOn: $buildPackage)
             Toggle("Put this Mac's copy of \(plan.appName) in the package", isOn: $includeApp)
                 .disabled(!buildPackage).padding(.leading, 18)
-                .tip("Repackages the app as it is here (version \(plan.requirements.version ?? "?")). Check the vendor's licence allows it; the vendor's updater still handles updates.")
+                .tip("Repackages the app as it is here (version \(plan.requirements.version ?? "?")). Check the vendor's license allows it; the vendor's updater still handles updates.")
         }
     }
     @ViewBuilder private func needsSection(_ binding: Binding<DeployPlan>) -> some View {

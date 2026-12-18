@@ -40,7 +40,7 @@ struct ContentView: View {
             ToolbarItem {
                 Toggle(isOn: $state.groupByApp) { Label("Group by App", systemImage: state.groupByApp ? "square.stack.3d.up.fill" : "square.stack.3d.up") }
                     .tip(state.groupByApp ? "Grouped by app: each app is one row (the seal marks the app itself), its helpers under it with what each one does. Click for one row per process. ⌥⌘G"
-                                          : "Group by App: one row per app with its helpers under it, labelled by role (renderer, GPU, network, XPC service…), and the app's totals. ⌥⌘G")
+                                          : "Group by App: one row per app with its helpers under it, labeled by role (renderer, GPU, network, XPC service…), and the app's totals. ⌥⌘G")
             }
             ToolbarItem {
                 SortMenu()

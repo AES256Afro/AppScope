@@ -13,22 +13,22 @@ public enum AppGuide {
     }
 
     static let stops = [
-        Stop(title: "Inspect a process",
-             text: "Where the app came from (.pkg, Homebrew, App Store, download), who signed it and whether it is notarized, every library it loads with missing ones flagged, the launchd job that starts it, its ports and open files.",
-             commands: "appscope profile <app>\nappscope list -f <name> --tree", whereInApp: "Overview, Dependencies, Network tabs"),
-        Stop(title: "Read its logs in one stream",
+        Stop(title: "Process inspection",
+             text: "Where the app came from (.pkg, Homebrew, App Store, download), who signed it and whether it is notarized, every library it loads with missing ones flagged, the launchd job that starts it, its ports and open files. Group by App puts an app's helper processes under it and says what each one does.",
+             commands: "appscope profile <app>\nappscope list --by-app -f <name>", whereInApp: "Overview, Dependencies, Network, Processes tabs; Group by App (⌥⌘G)"),
+        Stop(title: "Logs",
              text: "Unified log, stdout and stderr, the app's own log files and crash reports, merged in time order. Follow live, filter by level, save it all as evidence.",
              commands: "appscope logs <app> --since 1h -l error\nappscope logs <app> -f --save", whereInApp: "Output tab"),
-        Stop(title: "Check it is healthy",
+        Stop(title: "Health checks",
              text: "Built-in checks (signature, notarization, libraries, translocation, crashes), plus check profiles in YAML written from a known good install. Exit codes for CI and MDM scripts.",
              commands: "appscope check --init <app> --write\nappscope check --all", whereInApp: "Health tab, Run All Checks (⇧⌘K)"),
-        Stop(title: "Record what an installer changes",
+        Stop(title: "Installer recording",
              text: "Preflight a .pkg without installing it, or install it while recording every app, receipt, launchd job and file it adds. Watch mode reports installs AppScope didn't start.",
              commands: "appscope install --preflight Vendor.pkg\nappscope watch", whereInApp: "Install & Monitor (⌥⌘I), Watch for Installs (⌥⌘W)"),
-        Stop(title: "Export the setup",
+        Stop(title: "Configuration export",
              text: "Reads the app's preferences, config files and permissions, leaves out secrets and this Mac's own state, and writes a profile, a settings script, an installer package, check scripts and a guide to the export.",
              commands: "appscope export-config <app> --list\nappscope export-config <app> --pkg", whereInApp: "Export Configuration (⇧⌘E)"),
-        Stop(title: "Deploy and verify",
+        Stop(title: "Deployment and verification",
              text: "Upload the profile and package to Jamf Pro, Intune or another MDM. The check scripts run on every Mac without AppScope and report PASS, NOT INSTALLED, or what differs.",
              commands: "<result>FAIL: version 1.2 is older than 1.4;\n  preferences differ: AutoUpdate</result>", whereInApp: "Jamf extension attribute, Intune custom attribute"),
     ]
@@ -52,7 +52,7 @@ public enum AppGuide {
                 deploy: [("Jamf Pro", "The package in a policy, or the script on the Login trigger once per user; the profile alongside."),
                          ("Intune", "The package as macOS app (PKG), or the script as a shell script run once; the profile as Custom.")],
                 watch: ["Check the vendor's admin guide first: some read a managed preferences domain for policy.",
-                        "Sign-ins and licence keys never travel; users sign in on their own Mac."]),
+                        "Sign-ins and license keys are not exported; users sign in on their own Mac."]),
         AppKind(title: "App Store app",
                 examples: "Apps bought or licensed through Apple Business Manager or Apple School Manager.",
                 finds: "An App Store receipt and, usually, a sandbox container for its preferences.",
@@ -69,7 +69,7 @@ public enum AppGuide {
                          "The check scripts confirm the version and team on every Mac."],
                 deploy: [("Jamf Pro", "The vendor's signed package and the vendor's own profile first; compare them with this export."),
                          ("Intune", "The vendor's package as line-of-business or PKG app, and their profile as Custom.")],
-                watch: ["Enrolment tokens and tenant keys are secrets: they're left out. Use the vendor's install parameters."]),
+                watch: ["Enrollment tokens and tenant keys are secrets: they're left out. Use the vendor's install parameters."]),
         AppKind(title: "Video and screen-sharing app",
                 examples: "Video meeting and remote support apps.",
                 finds: "Camera, Microphone and Screen Recording usage descriptions, plus a launchd helper.",
@@ -170,14 +170,14 @@ public enum AppGuide {
           <div class="wrap">
             <div>
               <h1>How AppScope works</h1>
-              <p class="lede">AppScope looks inside any app running on a Mac: where it came from, who signed it, what it loads, what it logs and whether it is healthy. When one Mac has an app set up right, it exports that setup so Jamf Pro, Intune or a script can give every Mac the same one, then checks that it landed.</p>
-              <nav class="toc"><a href="#stops">Six stops</a><a href="#choices">Export choices</a><a href="#kinds">Kinds of apps</a><a href="#example">A worked example</a><a href="#signing">Signing</a></nav>
+              <p class="lede">AppScope is a macOS app and command-line tool. For a running app it shows the install source, code signature, linked libraries, launchd job, ports, files and logs, and runs health checks. It exports the app's configuration for Jamf Pro, Intune or a script, with check scripts that report whether each Mac matches.</p>
+              <nav class="toc"><a href="#stops">Features</a><a href="#choices">Export options</a><a href="#kinds">Deployment by app type</a><a href="#example">Example</a><a href="#signing">Signing</a></nav>
             </div>
             <aside class="legend">
-              <div class="figs"><div><b>6</b><span>stops, in the app and the CLI</span></div><div><b>9</b><span>files in an export, plus a .pkg if chosen</span></div><div><b>7</b><span>kinds of apps below</span></div><div><b>0</b><span>tools needed on target Macs</span></div></div>
+              <div class="figs"><div><b>6</b><span>features, in the app and the CLI</span></div><div><b>9</b><span>files per export, plus a .pkg if selected</span></div><div><b>7</b><span>app types below</span></div><div><b>0</b><span>AppScope installs needed on target Macs</span></div></div>
               <p class="meta">\(e(AppScope.productName)) \(e(AppScope.version)) · \(e(AppScope.organization))</p>
             </aside>
-            <svg class="map" viewBox="0 0 1200 330" role="img" aria-label="A route with six stops: inspect, logs, check, record installs, export, deploy and verify">
+            <svg class="map" viewBox="0 0 1200 330" role="img" aria-label="Six steps: inspect, logs, check, record installs, export, deploy and verify">
               <g fill="none" stroke="var(--brown)" stroke-width="1.6">
                 <path d="M0 300 C150 250 260 320 420 270 S680 190 840 245 S1060 310 1200 260" stroke-opacity=".32"/>
                 <path d="M0 275 C160 225 270 295 430 245 S690 165 850 220 S1070 285 1200 235" stroke-opacity=".24"/>
@@ -189,47 +189,47 @@ public enum AppGuide {
                 <g transform="translate(90 150)"><circle r="40" fill="var(--land)" stroke="var(--ink)" stroke-width="3"/><circle r="15" fill="none" stroke="var(--ink)" stroke-width="3"/><path d="M11 11 L24 24" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/></g>
                 <text x="90" y="222" font-size="21" font-weight="800">Inspect</text>
                 <g transform="translate(300 140)"><circle r="40" fill="var(--land)" stroke="var(--ink)" stroke-width="3"/><path d="M-18 -12 h36 M-18 -2 h26 M-18 8 h32 M-18 18 h18" stroke="var(--ink)" stroke-width="3.5" stroke-linecap="round"/></g>
-                <text x="300" y="70" font-size="21" font-weight="800">Read logs</text>
+                <text x="300" y="70" font-size="21" font-weight="800">Logs</text>
                 <g transform="translate(500 150)"><circle r="40" fill="var(--land)" stroke="var(--ink)" stroke-width="3"/><path d="M-16 0 l11 12 l22 -24" fill="none" stroke="var(--route)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g>
                 <text x="500" y="222" font-size="21" font-weight="800">Check</text>
                 <g transform="translate(690 130)"><circle r="40" fill="var(--land)" stroke="var(--ink)" stroke-width="3"/><path d="M-16 -18 h32 v36 h-32 z M-8 -6 h16 M-8 4 h16" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/></g>
                 <text x="690" y="60" font-size="21" font-weight="800">Record installs</text>
                 <g transform="translate(900 150)"><circle r="40" fill="var(--land)" stroke="var(--ink)" stroke-width="3"/><path d="M-20 -14 h14 l6 6 h20 v26 h-40 z" fill="var(--sea)" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/></g>
-                <text x="900" y="222" font-size="21" font-weight="800">Export setup</text>
+                <text x="900" y="222" font-size="21" font-weight="800">Export</text>
                 <g transform="translate(1110 130)"><rect x="-34" y="-28" width="50" height="36" rx="5" fill="var(--land)" stroke="var(--ink)" stroke-width="3"/><rect x="-16" y="-12" width="50" height="36" rx="5" fill="var(--land)" stroke="var(--ink)" stroke-width="3"/></g>
-                <text x="1100" y="60" font-size="21" font-weight="800">Every Mac</text>
-                <text x="600" y="312" font-size="18" font-weight="700" fill="var(--route)">check scripts report back: PASS, or what differs on each Mac</text>
+                <text x="1100" y="60" font-size="21" font-weight="800">Deploy</text>
+                <text x="600" y="312" font-size="18" font-weight="700" fill="var(--route)">check scripts report PASS or the differences on each Mac</text>
               </g>
             </svg>
           </div>
         </section>
 
         <section class="band" id="stops"><div class="wrap">
-          <h2>Six stops, one tool</h2>
-          <p>Every stop works in the app window and as an <code>appscope</code> command, so the same answers come from a click, a script or an SSH session (<code>appscope tui</code>).</p>
+          <h2>Features</h2>
+          <p>Each feature is in the app window and in the <code>appscope</code> command (and <code>appscope tui</code> for SSH sessions).</p>
           <div class="stops">\(stopHTML)</div>
         </div></section>
 
         <section class="band needs" id="choices"><div class="wrap" style="display:block">
-          <h2>What each export choice is for</h2>
-          <p>The same help sits behind the ⓘ beside each section of Export Configuration.</p>
+          <h2>Export options</h2>
+          <p>The same text is behind the ⓘ next to each section of Export Configuration.</p>
           <div class="cards">
         \(help)
           </div>
         </div></section>
 
         <section class="band" id="kinds"><div class="wrap">
-          <h2>Deploying different kinds of apps</h2>
-          <p>Apps keep their settings and permissions in different places, so the same export is used differently. Find the kind closest to yours.</p>
+          <h2>Deployment by app type</h2>
+          <p>Where an app keeps its settings and permissions depends on its type, and so does which export files to deploy.</p>
           <div class="cards">
         \(kindHTML)
           </div>
         </div></section>
 
         <section class="band needs worked" id="example"><div class="wrap" style="display:block">
-          <h2>A worked example: an Electron app to 200 Macs with Jamf Pro</h2>
+          <h2>Example: Electron app, 200 Macs, Jamf Pro</h2>
           <ol>
-            <li>Set the app up on one Mac the way everyone should have it, then quit and reopen it so its files are written.</li>
+            <li>Configure the app on one Mac, then quit and reopen it so its files are written.</li>
             <li>In AppScope select it and press Export Configuration (or <code>appscope export-config &lt;app&gt; --list</code>). Check the config files: the settings file is on, runtime files such as <code>last-run-marks.json</code> are off with the reason shown.</li>
             <li>Turn on the installer package. Leave the app out of it if the vendor has a package or an App Installers title.</li>
             <li>Export. guide.html opens: follow its Jamf Pro column. App first (App Installers or the vendor package), then the profile, then the settings package in a policy.</li>
@@ -242,7 +242,7 @@ public enum AppGuide {
           <h2>Signing</h2>
           <p>Nothing in an export has to be signed for Jamf Pro or for Intune's PKG type. Sign when the route below needs it.</p>
           <div class="scroll"><table class="sign"><tr><th>What</th><th>Needs signing?</th><th>How</th></tr>\(signHTML)</table></div>
-          <h3 style="margin-top:24px">Getting the certificates</h3>
+          <h3 style="margin-top:24px">Certificates</h3>
           <ol class="steps">
             <li>An Apple Developer Program team (the account holder or an admin) creates them at <a href="\(Docs.installerCert)">Certificates › Add</a>: choose Developer ID Installer for packages, Developer ID Application for apps and profiles.</li>
             <li>Make the signing request in Keychain Access (Certificate Assistant › Request a Certificate From a Certificate Authority), upload it, download the certificate and double-click it.</li>
@@ -252,7 +252,7 @@ public enum AppGuide {
           <p class="links">More: <a href="\(Docs.intuneLOB)">Intune line-of-business apps</a> · <a href="\(Docs.jamfPackages)">Jamf Pro packages</a> · <a href="\(Docs.appleManagedApps)">Apple: distribute managed apps</a></p>
         </div></section>
 
-        <footer class="band"><div class="wrap">\(e(AppScope.productName)) \(e(AppScope.version)). Help › AppScope Guide in the app, or <code>appscope guide --open</code>. Every export writes its own guide.html for that app.</div></footer>
+        <footer class="band"><div class="wrap">\(e(AppScope.productName)) \(e(AppScope.version)). Help › AppScope Guide in the app, or <code>appscope guide --open</code>. Each export also writes a guide.html for that app.</div></footer>
         </body>
         </html>
 

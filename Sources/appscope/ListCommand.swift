@@ -15,7 +15,7 @@ struct ListCommand {
           --mine            Only your processes
       -n, --limit <N>       Show the top N rows (ignored with --tree)
       -t, --tree            Parent/child tree; filtered matches keep their ancestors
-      -a, --by-app          One row per app with its helpers under it, each labelled by role
+      -a, --by-app          One row per app with its helpers under it, each labeled by role
                             (renderer, GPU, network, XPC service, login item); totals on the app row
           --json            Machine-readable output (all fields, ISO-8601 dates)
           --wide            Don't truncate paths to the terminal width
