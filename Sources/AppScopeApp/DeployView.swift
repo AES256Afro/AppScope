@@ -32,7 +32,17 @@ struct DeployView: View {
     }
 
     private func load() {
-        do { plan = try DeployPlan.make(from: profile) } catch { self.error = "\(error)" }
+        // Reads plists across containers and checks the app's signature: not on the main thread.
+        let profile = self.profile
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result { try DeployPlan.make(from: profile) }
+            Task { @MainActor in
+                switch result {
+                case .success(let p): plan = p
+                case .failure(let e): error = "\(e)"
+                }
+            }
+        }
     }
 
     private var header: some View {

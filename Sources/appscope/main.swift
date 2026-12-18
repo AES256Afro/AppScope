@@ -142,6 +142,10 @@ case "check":
     } catch let error as CheckProfileError {
         FileHandle.standardError.write(Data("error: \(error)\n".utf8))
         exit(2)
+    } catch let error as ProfileError {
+        // No such process, or it exited while being checked: nothing was checked, so not exit 1.
+        FileHandle.standardError.write(Data("error: \(error)\n".utf8))
+        exit(2)
     } catch {
         FileHandle.standardError.write(Data("error: \(error)\n".utf8))
         exit(1)

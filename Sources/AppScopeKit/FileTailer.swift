@@ -9,6 +9,7 @@ final class FileTailer {
     private var offset: UInt64 = 0
     private var inode: UInt64 = 0
     private var partial = Data()
+    static let maxLineBytes = 256 * 1024
     private var lastLevel: LogLevel = .info
     private var lastTimestamp: Date?
 
@@ -107,6 +108,9 @@ final class FileTailer {
               let data = try? fh.read(upToCount: Self.pollBytes), !data.isEmpty else { return [] }
         offset += UInt64(data.count)
         partial.append(data)
+        // A file with no newlines (binary, one huge JSON line) would grow this by pollBytes per
+        // poll forever. Past 256 KB, emit what is there as one line.
+        if partial.count > Self.maxLineBytes, partial.firstIndex(of: 0x0A) == nil { partial.append(0x0A) }
 
         var events: [LogEvent] = []
         while let nl = partial.firstIndex(of: 0x0A) {

@@ -22,9 +22,15 @@ extension CheckProfile {
                 switch outcome {
                 case .met: status = .pass
                 case .unmet: status = rule.required ? .fail : .warn
-                case .unknown: status = .info
+                case .unknown:
+                    // A requirement that can't be verified must not pass silently in CI or MDM. The
+                    // exception is a process check while the app isn't running: `running:` covers that.
+                    let coveredByRunning = rule.expectation.needsProcess && !running
+                    status = rule.required && !coveredByRunning ? .fail : .info
                 }
-                results.append(CheckResult(id: "profile." + id, title: title, status: status, detail: outcome.detail, source: name))
+                let detail = status == .fail && { if case .unknown = outcome { return true } else { return false } }()
+                    ? "couldn't check: " + outcome.detail : outcome.detail
+                results.append(CheckResult(id: "profile." + id, title: title, status: status, detail: detail, source: name))
             }
         }
         return results
@@ -97,7 +103,10 @@ extension CheckProfile {
                        check(ok == want, ok ? (s.authorities.first ?? s.signer.rawValue) : (s.signer == .unsigned ? "unsigned" : s.validationError ?? "invalid")))
 
         case .notarized(let want):
-            let have: Bool? = s.signer == .apple || s.signer == .appStore ? true : s.isNotarized
+            // Only Developer ID code can carry a notarization ticket; ad-hoc, development and
+            // unsigned code is never notarized, whatever the ticket lookup says.
+            let neverNotarized: Set<SignatureInfo.Signer> = [.adhoc, .development, .unsigned]
+            let have: Bool? = s.signer == .apple || s.signer == .appStore ? true : neverNotarized.contains(s.signer) ? false : s.isNotarized
             guard let have else { return one("notarized", "Notarized", .unknown("couldn't check notarization")) }
             return one("notarized", want ? "Notarized by Apple" : "Not notarized",
                        check(have == want, have ? (s.signer == .developerID ? "notarization ticket found" : s.signer.rawValue) : "not notarized"))
@@ -150,7 +159,8 @@ extension CheckProfile {
             return out
 
         case .listening(let ports):
-            guard p.network != nil || p.helperNetwork != nil else {
+            // lsof answers [] (not nil) for helpers it can't see, so an empty helper list proves nothing.
+            guard p.network != nil || !(p.helperNetwork ?? []).isEmpty else {
                 return ports.map { ("listening.\($0.number)", "Listening on \($0)", .unknown("sockets aren't visible; try sudo")) }
             }
             let sockets = (p.network ?? []) + (p.helperNetwork ?? [])

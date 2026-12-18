@@ -156,7 +156,7 @@ appscope check --keys                          # every check a profile can use
 ```
 
 Exit status: **0** passed (warnings allowed; `--strict` fails them too), **1** a check failed,
-**2** a profile couldn't be read or there are none, **64** usage error. `--json` prints a
+**2** a profile couldn't be read, there are none, or the process to check doesn't exist (a profile that can't be read makes the whole run 2, even when another profile failed), **64** usage error. A required (`expect:`) check that can't be evaluated, such as notarization of an ad-hoc signed app or sockets of a root daemon without sudo, fails with "couldn't check"; under `prefer:` it is informational. `--json` prints a
 machine-readable report. When the app isn't running, profiles are checked against its installed
 copy (found by path or by Launch Services for the bundle ID), and checks that need a process
 (ports, memory, CPU) show as not checked rather than failing. A profile's check replaces the
@@ -203,6 +203,8 @@ An install takes a **before** snapshot (package receipts, apps, launchd jobs, pr
 Without root, packages install through Installer.app (you authenticate there) and some system locations can't be read; the report says so. `scripts/make-test-installers.sh` builds a harmless sample .pkg and .dmg to try this with, and `scripts/remove-test-installs.sh` removes what they install.
 
 ## Evidence: `bundle`, `snapshot`, `run`, and exports
+
+Evidence is not redacted: a bundle holds the process's arguments (`profile.json`), launchd plists (which can carry `EnvironmentVariables`), raw log tails, usernames, host names and paths. Only `export-config` blanks secrets. Read a bundle before sharing it outside your team.
 
 Everything is saved under the **captures directory**, in a folder per app (the outermost `.app`, so `Claude Helper (Renderer)` goes in `Claude/`), one timestamped folder per capture, plus a `.zip` of it:
 

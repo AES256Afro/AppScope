@@ -64,6 +64,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !QuitGuard.reasons.isEmpty else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "Quit \(AppScope.productName)?"
+        alert.informativeText = QuitGuard.reasons.sorted().joined(separator: "\n")
+        alert.addButton(withTitle: "Keep Running")
+        alert.addButton(withTitle: "Quit")
+        return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+    }
+}
+
+/// Work that a quit would cut short without a trace (an install recording, the install watcher).
+@MainActor
+enum QuitGuard {
+    private(set) static var reasons: Set<String> = []
+    static func set(_ reason: String, active: Bool) {
+        if active { reasons.insert(reason) } else { reasons.remove(reason) }
+    }
 }
 
 struct SettingsRoot: View {

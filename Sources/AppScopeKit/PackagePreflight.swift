@@ -178,8 +178,9 @@ extension PackagePreflight {
             let names = (FileManager.default.enumerator(atPath: source.path)?.allObjects as? [String] ?? []).sorted()
             for n in names {
                 let url = source.appendingPathComponent(n)
-                var d: ObjCBool = false
-                guard FileManager.default.fileExists(atPath: url.path, isDirectory: &d), !d.boolValue,
+                // attributesOfItem doesn't follow symlinks: a package could ship `postinstall` as a
+                // link to ~/.ssh/id_ed25519 and get that file's text into the report.
+                guard (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType == .typeRegular,
                       let data = FileManager.default.contents(atPath: url.path) else { continue }
                 let text = String(data: data.prefix(65_536), encoding: .utf8)
                 scripts.append(Script(name: n, size: data.count, text: text))

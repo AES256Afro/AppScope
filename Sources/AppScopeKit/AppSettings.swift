@@ -137,6 +137,7 @@ extension AppSettings {
     static func classify(key: String, value: PlistValue) -> (Kind, String?) {
         if isSecretKey(key) { return (.secret, "looks like a credential") }
         if case .string(let s) = value, looksLikeSecretValue(s) { return (.secret, "value looks like a token or key") }
+        if containsSecret(value) { return (.secret, "holds a credential further down") }
         let k = key.lowercased()
         let statePrefixes = ["nswindow", "nssplitview", "nsnavpanel", "nsnavlast", "nsstatusitem", "nstoolbar", "nstableview",
                              "nsoutlineview", "webkit", "webview", "apple", "com.apple.", "nsosplitview", "mscrash", "sentry"]
@@ -158,6 +159,16 @@ extension AppSettings {
         case .string(let s) where s.hasPrefix(FileManager.default.homeDirectoryForCurrentUser.path):
             return (.state, "a path in this user's home folder")
         default: return (.setting, nil)
+        }
+    }
+
+    /// Whether a dictionary or array holds a secret at any depth (`Accounts = {work = {token = …}}`).
+    static func containsSecret(_ value: PlistValue) -> Bool {
+        switch value {
+        case .dict(let d): return d.contains { isSecretKey($0.key) || containsSecret($0.value) }
+        case .array(let a): return a.contains(where: containsSecret)
+        case .string(let s): return looksLikeSecretValue(s)
+        default: return false
         }
     }
 
@@ -204,7 +215,8 @@ extension AppSettings {
                     if ["window-state", "windowstate", "probe", "worktrees", "history", "cache", "session", "state.json", "-lock", "journal"].contains(where: lower.contains) { continue }
                     seen.insert(path)
                     let keys = jsonKeys(in: path, format: format)
-                    found.append(ConfigFile(path: path, size: size, format: format, secretKeys: keys?.secret ?? [],
+                    found.append(ConfigFile(path: path, size: size, format: format,
+                                            secretKeys: keys?.secret ?? textSecretKeys(in: path),
                                             stateKeys: keys?.state ?? [], settingCount: keys?.settings ?? 1))
                 }
             }
@@ -249,10 +261,35 @@ extension AppSettings {
         return (secret.sorted(), state.sorted(), settings)
     }
 
+    /// Keys of a YAML, INI, TOML, .conf or XML file whose name or value looks like a credential.
+    /// A line scan, not a parser: it only has to notice secrets, never to rewrite the file.
+    static func textSecretKeys(in path: String) -> [String] {
+        guard let data = FileManager.default.contents(atPath: path) else { return [] }
+        let text = String(decoding: data, as: UTF8.self)
+        var found = Set<String>()
+        let assignment = try! NSRegularExpression(pattern: #"^\s*-?\s*["']?([A-Za-z0-9_.\- ]+?)["']?\s*[:=]\s*(.*)$"#)
+        let element = try! NSRegularExpression(pattern: #"<([A-Za-z_][\w.\-]*)[^>]*>([^<]*)</\1>"#)
+        let keyElement = try! NSRegularExpression(pattern: #"<key>([^<]+)</key>\s*<string>([^<]*)</string>"#)
+        for line in text.split(whereSeparator: \.isNewline) {
+            let s = String(line), ns = s as NSString
+            for re in [assignment, element, keyElement] {
+                for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
+                    let key = ns.substring(with: m.range(at: 1)).trimmingCharacters(in: .whitespaces)
+                    let value = ns.substring(with: m.range(at: 2)).trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'"))
+                    if value.isEmpty { continue }
+                    if isSecretKey(key) || looksLikeSecretValue(value) { found.insert(key) }
+                }
+            }
+        }
+        return found.sorted()
+    }
+
     /// The file as it should be deployed: state keys and (unless asked) secrets removed, so a
-    /// merge on the target keeps that Mac's own values for them. JSON only; other formats as-is.
+    /// merge on the target keeps that Mac's own values for them. Formats other than JSON can't be
+    /// rewritten safely, so one holding secrets is withheld (`nil`) unless `includeSecrets`.
     public static func deployableContents(of file: ConfigFile, includeSecrets: Bool = false) -> Data? {
         guard let data = FileManager.default.contents(atPath: file.path) else { return nil }
+        if file.format != "JSON", !file.secretKeys.isEmpty, !includeSecrets { return nil }
         guard file.format == "JSON", !(file.stateKeys.isEmpty && (includeSecrets || file.secretKeys.isEmpty)),
               let obj = try? JSONSerialization.jsonObject(with: data) else { return data }
         let drop = Set(file.stateKeys).union(includeSecrets ? [] : file.secretKeys)

@@ -107,7 +107,8 @@ extension DeployPlan {
         return DeployPlan(appName: name, bundleID: bundleID, appPath: appPath, teamID: appSig.teamID,
                           codeRequirement: CodeSignature.designatedRequirement(path: appPath),
                           settings: settings, selectedKeys: selected.mapValues { Array(Set($0)).sorted() },
-                          selectedFiles: settings.files.filter { $0.settingCount > 0 }.map(\.path), options: options,
+                          selectedFiles: settings.files.filter { $0.settingCount > 0 && ($0.format == "JSON" || $0.secretKeys.isEmpty || options.includeSecrets) }.map(\.path),
+                          options: options,
                           privacy: privacyServices(info: info, entitlements: appSig.entitlementKeys),
                           backgroundItems: backgroundItems(appPath: appPath, bundleID: bundleID, teamID: appSig.teamID, launchd: profile.launchd),
                           systemExtensions: systemExtensions(appPath: appPath))
@@ -315,6 +316,7 @@ extension DeployPlan {
         #!/bin/bash
         # Deploys \(appName) (\(bundleID)) config files, exported by \(AppScope.productName) \(AppScope.version).
         # Run as root from Jamf (Policies › Scripts) or Intune (Shell scripts), or as the user.
+        # As root it re-runs itself as the logged-in user, so every write has that user's rights only.
         # Each file goes to the same place under the logged-in user's home; existing files are kept as *.appscope-backup.
         # JSON files are merged into the target's file (its other keys, and its own secrets, stay);
         # other files are replaced. Keys that were this Mac's state are left out.
@@ -322,22 +324,23 @@ extension DeployPlan {
 
         if [ "$(id -u)" -eq 0 ]; then
           TARGET_USER="${1:-$(/usr/bin/stat -f%Su /dev/console)}"
-        else
-          TARGET_USER="$(id -un)"
+          if [ -z "$TARGET_USER" ] || [ "$TARGET_USER" = "root" ] || [ "$TARGET_USER" = "loginwindow" ]; then
+            echo "No user logged in; pass a user name as the first argument." >&2; exit 1
+          fi
+          # Root writing into a user's home would follow any symlink the user planted there
+          # (config.json -> /etc/sudoers). Run the rest as that user instead.
+          [ -f "$0" ] || { echo "Run this script from a file, not from standard input." >&2; exit 1; }
+          exec /usr/bin/sudo -H -u "$TARGET_USER" /bin/bash "$0"
         fi
-        if [ -z "$TARGET_USER" ] || [ "$TARGET_USER" = "root" ] || [ "$TARGET_USER" = "loginwindow" ]; then
-          echo "No user logged in; pass a user name as the first argument." >&2; exit 1
-        fi
+        TARGET_USER="$(id -un)"
         TARGET_HOME="$(/usr/bin/dscl . -read "/Users/$TARGET_USER" NFSHomeDirectory | /usr/bin/awk '{print $2}')"
-
-        own() { if [ "$(id -u)" -eq 0 ]; then /usr/sbin/chown "$TARGET_USER" "$1" "$(/usr/bin/dirname "$1")"; fi; }
 
         write_file() {  # <path relative to home> <base64 contents>: replaces the file (backup kept)
           local dest="$TARGET_HOME/$1"
           /bin/mkdir -p "$(/usr/bin/dirname "$dest")"
           if [ -f "$dest" ]; then /bin/cp -p "$dest" "$dest.appscope-backup"; fi
           echo "$2" | /usr/bin/base64 -D > "$dest"
-          own "$dest"; echo "Wrote $dest"
+          echo "Wrote $dest"
         }
 
         merge_json() {  # <path relative to home> <base64 JSON>: deep-merges into the existing file (backup kept)
@@ -360,13 +363,17 @@ extension DeployPlan {
         }
         JXA
           [ $? -eq 0 ] || { echo "Couldn't merge $dest" >&2; return 1; }
-          own "$dest"; echo "Merged $dest"
+          echo "Merged $dest"
         }
 
 
         """
         for f in files {
-            let data = AppSettings.deployableContents(of: f, includeSecrets: options.includeSecrets) ?? Data()
+            guard let data = AppSettings.deployableContents(of: f, includeSecrets: options.includeSecrets) else {
+                out += "# Skipped \(f.path): it holds secrets (\(f.secretKeys.joined(separator: ", "))) and isn't JSON, so they can't be left out.\n"
+                    + "# Export with --include-secrets to deploy it as it is.\n"
+                continue
+            }
             let rel = f.path.hasPrefix(home + "/") ? String(f.path.dropFirst(home.count + 1)) : f.path
             if !f.secretKeys.isEmpty {
                 out += options.includeSecrets ? "# WARNING: contains secrets (\(f.secretKeys.joined(separator: ", ")))\n"
