@@ -19,10 +19,10 @@ COMMANDS:
   watch      Notice installs AppScope didn't start and write the same before/after report
   check      Run per-app check profiles (pass/warn/fail; exit 1 on failure, for CI and MDM)
   config     Show or set saved settings (captures-dir, checks-dir, branding)
+  tui        Full-screen process list with profile and logs (for SSH sessions)
   version    Print the version
   help       Show help for a command
 
-Coming in later milestones: tui.
 Run 'appscope help <command>' for command options.
 """
 
@@ -175,6 +175,18 @@ case "logs":
         exit(1)
     }
 
+case "tui":
+    if args.flag("-h", "--help") { print(TUICommand.usage); exit(0) }
+    do {
+        let cmd = try TUICommand(&args)
+        exit(try cmd.run())
+    } catch let error as UsageError {
+        fail(error.description, help: "tui")
+    } catch {
+        FileHandle.standardError.write(Data("error: \(error)\n".utf8))
+        exit(1)
+    }
+
 case "version":
     print("appscope \(AppScope.version) (\(AppScope.productName) · \(AppScope.organization))")
 
@@ -191,6 +203,7 @@ case "help":
     case "watch": print(WatchCommand.usage)
     case "export-config": print(ExportConfigCommand.usage)
     case "config": print(ConfigCommand.usage)
+    case "tui": print(TUICommand.usage)
     default: print(usage)
     }
 

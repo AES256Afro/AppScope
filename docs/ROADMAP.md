@@ -7,7 +7,7 @@ Picks up where `PLAN.md` §5 leaves off. M0 to M6 shipped in 0.1.0. Work lands a
 | M6.1 | Rebrand and licence | No `com.example` or placeholder organization left outside tests and examples; `LICENSE` present; `make brand && make test && make app` pass | Done (this PR) |
 | M6.2 | Review fixes | Every confirmed finding in [Review of 0.1.0](#review-of-010) fixed or recorded as won't-fix with a reason; tests added for each fix | Done (PR #2) |
 | M7 | Privileged helper | `appscope profile` and the app show environment, open files and sockets for a root LaunchDaemon (for example `syslogd`) once the helper is approved; without it, output is unchanged | Planned |
-| M8 | `appscope tui` | Process list, filter, sort, and a detail pane for the selected process, in a plain ANSI renderer over SSH; quits cleanly and restores the terminal on Ctrl-C | Planned |
+| M8 | `appscope tui` | Process list, filter, sort, and a detail pane for the selected process, in a plain ANSI renderer over SSH; quits cleanly and restores the terminal on Ctrl-C | Done (PR #3) |
 | M9 | Release | `make release-app` produces a Developer ID signed, hardened, notarized and stapled `AppScope.app` with the CLI inside, zipped for a GitHub release; a cask in `AES256Afro/homebrew-tap` installs it and the app opens | Planned |
 | D | Demo on getnerp.com | appscope.getnerp.com shows the app's window over made-up processes, with an "All demos" link, and a card on the getnerp.com index | Planned |
 

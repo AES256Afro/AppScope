@@ -4,7 +4,7 @@
 
 **AES256Afro** · Process inspector for macOS platform engineers. See [PLAN.md](PLAN.md) for the full design and milestones, and [ui-mockup.html](ui-mockup.html) for the planned app UI.
 
-**Status:** M0–M6 done. The `appscope` command (`list`, `profile`, `logs`, `bundle`, `snapshot`, `run`, `check`, `export-config`, `install`, `watch`, `config`) and the AppScope app work; the privileged helper, `tui` and release packaging come in later milestones.
+**Status:** M0–M6 and M8 done. The `appscope` command (`list`, `profile`, `logs`, `bundle`, `snapshot`, `run`, `check`, `export-config`, `install`, `watch`, `config`, `tui`) and the AppScope app work; the privileged helper and release packaging are next (`docs/ROADMAP.md`).
 
 ## Screenshots
 
@@ -71,6 +71,10 @@ sudo appscope list                  # CPU/memory for root and system processes t
 | NAME | `[Rosetta]` marks Intel binaries running under translation |
 
 `-` means macOS denied that detail. Without `sudo`, root and system processes show their path and owner but not CPU or memory.
+
+## `appscope tui`
+
+A full-screen process list for SSH sessions and terminals without a GUI: arrows (or `j`/`k`) move, `/` filters, `s` changes the sort and `r` reverses it, `m` shows only your processes. Enter opens the selected process's install profile; `l` its last 10 minutes of logs (unified log, stdout/stderr files, log files, crash reports). Esc goes back, `q` or Ctrl-C quits and restores the terminal. `--sort`, `--filter`, `--mine` and `--every <sec>` set where it starts. The list refreshes every 2 seconds and keeps the selection on its process when the order changes.
 
 ## `appscope profile`
 
@@ -300,6 +304,7 @@ Sources/AppScopeKit/   shared core (CLI and app)
   EvidenceBundle.swift  full capture (bundle/snapshot/app "Save to Evidence Folder")
   HealthChecks.swift    built-in pass/warn/fail checks
   ProfileText.swift     text rendering of a profile; Style.swift: ANSI styling
+  TUI.swift             `appscope tui` keys, state and screen drawing (the CLI owns the terminal)
 Sources/appscope/      CLI (dependency-free argument parsing)
 Sources/AppScopeApp/   SwiftUI app (packaged by `make app` with Packaging/Info.plist)
 Tests/AppScopeKitTests Swift Testing suite
