@@ -15,6 +15,8 @@ struct ListCommand {
           --mine            Only your processes
       -n, --limit <N>       Show the top N rows (ignored with --tree)
       -t, --tree            Parent/child tree; filtered matches keep their ancestors
+      -a, --by-app          One row per app with its helpers under it, each labelled by role
+                            (renderer, GPU, network, XPC service, login item); totals on the app row
           --json            Machine-readable output (all fields, ISO-8601 dates)
           --wide            Don't truncate paths to the terminal width
       -w, --watch           Refresh continuously (Ctrl-C to quit)
@@ -28,6 +30,7 @@ struct ListCommand {
 
     var query = ProcessQuery()
     var tree = false
+    var byApp = false
     var json = false
     var wide = false
     var watch = false
@@ -51,6 +54,8 @@ struct ListCommand {
         }
         if let n = try args.number("-n", "--limit") { query.limit = Int(n) }
         tree = args.flag("-t", "--tree")
+        byApp = args.flag("-a", "--by-app")
+        if tree && byApp { throw UsageError("use either --tree or --by-app, not both") }
         json = args.flag("--json")
         wide = args.flag("--wide")
         watch = args.flag("-w", "--watch")
@@ -98,8 +103,29 @@ struct ListCommand {
             .init("UPTIME", align: .right), .init("NAME"), .init("PATH", flexible: true),
         ])
 
-        let rows: [(ProcessSnapshot, String)]
-        if tree {
+        var rows: [(ProcessSnapshot, String)]
+        if byApp {
+            rows = []
+            // A group is shown whole when any of its processes matches the filter.
+            var q = query
+            q.limit = nil
+            let matched = Set(q.apply(all, now: now).map(\.pid))
+            for g in AppGroups.group(all) where g.all.contains(where: { matched.contains($0.pid) }) {
+                if var r = g.root {
+                    r.cpuPercent = g.cpuPercent
+                    if !g.members.isEmpty { r.footprintBytes = g.memoryBytes; r.residentBytes = nil }
+                    rows.append((r, g.members.isEmpty ? "" : "▾ "))
+                } else {
+                    rows.append((ProcessSnapshot(pid: 0, ppid: 0, uid: 0, user: "", name: g.name + " (not running)", executablePath: g.key, cpuPercent: g.cpuPercent, footprintBytes: g.memoryBytes), "▾ "))
+                }
+                for (i, m) in g.members.enumerated() {
+                    var s = m.process
+                    s.name += "  [\(m.role.rawValue)]"
+                    rows.append((s, i == g.members.count - 1 ? "  └─ " : "  ├─ "))
+                }
+            }
+            if let maxRows { rows = Array(rows.prefix(maxRows)) }
+        } else if tree {
             rows = ProcessTree.rows(from: all, query: query).map { ($0.process, $0.prefix) }
         } else {
             var q = query

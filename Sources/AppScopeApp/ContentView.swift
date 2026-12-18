@@ -38,6 +38,19 @@ struct ContentView: View {
                                         : "My Processes: show only processes you own, hiding system and other users' processes. ⌥⌘M")
             }
             ToolbarItem {
+                Toggle(isOn: $state.groupByApp) { Label("Group by App", systemImage: state.groupByApp ? "square.stack.3d.up.fill" : "square.stack.3d.up") }
+                    .tip(state.groupByApp ? "Grouped by app: each app is one row (the seal marks the app itself), its helpers under it with what each one does. Click for one row per process. ⌥⌘G"
+                                          : "Group by App: one row per app with its helpers under it, labelled by role (renderer, GPU, network, XPC service…), and the app's totals. ⌥⌘G")
+            }
+            ToolbarItem {
+                SortMenu()
+            }
+            ToolbarItem {
+                Toggle(isOn: $state.keepRowsInPlace) { Label("Keep Rows in Place", systemImage: state.keepRowsInPlace ? "pin.fill" : "pin") }
+                    .tip(state.keepRowsInPlace ? "Rows are held in place while CPU and memory keep updating; new processes appear at the bottom. Click to sort again. ⌥⌘L"
+                                               : "Keep Rows in Place: stop rows moving while you read the list. CPU and memory still update. ⌥⌘L")
+            }
+            ToolbarItem {
                 Button { state.refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                     .tip("Refresh the process list now. It also refreshes every 2 seconds. ⌘R")
             }
@@ -154,15 +167,106 @@ struct ProcessListView: View {
         return parts.joined(separator: "\n")
     }
 
+    private func cell(_ row: ProcessRow, members: Int = 0) -> some View {
+        var tip = rowTip(row)
+        if let r = row.role { tip = "\(r.rawValue): \(r.meaning)\n" + tip }
+        if row.isAppRoot { tip = "The app itself, with \(members) more processes: Export Configuration works on this one.\n" + tip }
+        // Equatable on what it shows, so a CPU or memory change in the same row
+        // doesn't redraw the name and dismiss its tooltip.
+        return ProcessNameCell(snapshot: row.snapshot, health: state.health[row.pid], tip: tip,
+                               role: row.role, isAppRoot: row.isAppRoot, members: members).equatable()
+    }
+
+    private var rowSort: Binding<[KeyPathComparator<ProcessRow>]> {
+        state.tableSort([.name: \ProcessRow.name, .pid: \ProcessRow.pid, .cpu: \ProcessRow.cpu, .memory: \ProcessRow.memory]) { key, order in
+            switch key {
+            case .name: return KeyPathComparator(\ProcessRow.name, order: order)
+            case .pid: return KeyPathComparator(\ProcessRow.pid, order: order)
+            case .cpu: return KeyPathComparator(\ProcessRow.cpu, order: order)
+            case .memory: return KeyPathComparator(\ProcessRow.memory, order: order)
+            }
+        }
+    }
+
+    private var groupSort: Binding<[KeyPathComparator<GroupRow>]> {
+        state.tableSort([.name: \GroupRow.name, .pid: \GroupRow.pid, .cpu: \GroupRow.cpu, .memory: \GroupRow.memory]) { key, order in
+            switch key {
+            case .name: return KeyPathComparator(\GroupRow.name, order: order)
+            case .pid: return KeyPathComparator(\GroupRow.pid, order: order)
+            case .cpu: return KeyPathComparator(\GroupRow.cpu, order: order)
+            case .memory: return KeyPathComparator(\GroupRow.memory, order: order)
+            }
+        }
+    }
+
     var body: some View {
         let _ = RenderLog.hit("ProcessList")
         VStack(spacing: 0) {
-            Table(list.rows, selection: $state.selection, sortOrder: $state.sortOrder) {
-                TableColumn("Process", value: \.name) { row in
-                    // Equatable on what it shows, so a CPU or memory change in the same row
-                    // doesn't redraw the name and dismiss its tooltip.
-                    ProcessNameCell(snapshot: row.snapshot, health: state.health[row.pid], tip: rowTip(row)).equatable()
+            Group { if state.groupByApp { groupedTable } else { flatTable } }
+                .onHover { inside in if state.pointerInList != inside { state.pointerInList = inside } }
+            Divider()
+            HStack(spacing: 6) {
+                if state.groupByApp {
+                    Text("\(list.groups.filter { !$0.isMember }.count) apps and programs · \(list.rows.count) of \(list.totalCount) processes")
+                } else {
+                    Text("\(list.rows.count) of \(list.totalCount) processes")
                 }
+                if list.restrictedCount > 0 {
+                    Text("· \(list.restrictedCount) need the privileged helper for CPU/memory")
+                        .tip("macOS shows CPU, memory, and open files for other users' and system processes only to root. Their paths are still shown.")
+                    Button("Turn On…") { openAppSettings() }
+                        .buttonStyle(.link)
+                        .tip("Settings › General › Privileged helper")
+                }
+                Spacer()
+                SortStatus()
+            }
+            .font(.system(size: 11)).foregroundStyle(.secondary)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+        }
+    }
+
+    private var groupedTable: some View {
+        Table(list.groups, selection: $state.selection, sortOrder: groupSort) {
+            TableColumn("App / process", value: \.name) { g in
+                HStack(spacing: 2) {
+                    if g.isMember {
+                        Text(g.isLastMember ? "└" : "├").font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.tertiary).frame(width: 14, alignment: .trailing)
+                    } else if g.memberCount > 0 {
+                        Button { state.toggleExpanded(g.groupKey) } label: {
+                            Image(systemName: g.isExpanded ? "chevron.down" : "chevron.right")
+                                .font(.system(size: 9, weight: .semibold)).frame(width: 12)
+                        }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                        .tip(g.isExpanded ? "Hide this app's processes" : "Show the \(g.memberCount) processes that belong to this app and what each one does")
+                    } else {
+                        Color.clear.frame(width: 12)
+                    }
+                    cell(g.row, members: g.memberCount)
+                }
+            }
+            TableColumn("PID", value: \.pid) { g in
+                Text(g.id > 0 ? String(g.id) : "").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
+            }
+            .width(44)
+            TableColumn("CPU %", value: \.cpu) { g in
+                Text(Format.percent(g.row.snapshot.cpuPercent)).font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .width(46)
+            TableColumn("Mem", value: \.memory) { g in
+                Text(g.row.memoryText).font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .width(48)
+        }
+        .background(FixedRowHeight(rowCount: list.groups.count))
+    }
+
+    private var flatTable: some View {
+            Table(list.rows, selection: $state.selection, sortOrder: rowSort) {
+                TableColumn("Process", value: \.name) { row in cell(row) }
                 TableColumn("PID", value: \.pid) { row in
                     Text(String(row.pid)).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
                 }
@@ -179,21 +283,6 @@ struct ProcessListView: View {
                 .width(54)
             }
             .background(FixedRowHeight(rowCount: list.rows.count))
-            Divider()
-            HStack(spacing: 6) {
-                Text("\(list.rows.count) of \(list.totalCount) processes")
-                if list.restrictedCount > 0 {
-                    Text("· \(list.restrictedCount) need the privileged helper for CPU/memory")
-                        .tip("macOS shows CPU, memory, and open files for other users' and system processes only to root. Their paths are still shown.")
-                    Button("Turn On…") { openAppSettings() }
-                        .buttonStyle(.link)
-                        .tip("Settings › General › Privileged helper")
-                }
-                Spacer()
-            }
-            .font(.system(size: 11)).foregroundStyle(.secondary)
-            .padding(.horizontal, 10).padding(.vertical, 6)
-        }
     }
 }
 
@@ -201,17 +290,34 @@ struct ProcessNameCell: View, Equatable {
     let snapshot: ProcessSnapshot
     let health: CheckResult.Status?
     let tip: String
+    var role: Role?
+    var isAppRoot = false
+    /// Helpers under this row when the list is grouped by app.
+    var members = 0
 
     static func == (a: Self, b: Self) -> Bool {
         a.tip == b.tip && a.health == b.health && a.snapshot.name == b.snapshot.name
             && a.snapshot.isTranslated == b.snapshot.isTranslated && a.snapshot.bundle?.path == b.snapshot.bundle?.path
+            && a.role == b.role && a.isAppRoot == b.isAppRoot && a.members == b.members
     }
 
     var body: some View {
         HStack(spacing: 7) {
             StatusDot(status: health)
             Image(nsImage: Icons.icon(for: snapshot)).resizable().frame(width: 16, height: 16)
-            Text(snapshot.name).lineLimit(1)
+            // The name wins the narrow sidebar's width; the role tag gives way first.
+            if let role, role != .child, role != .instance {
+                // Helpers of one app share a name ("Claude Helper"); the role is what tells them apart.
+                Text(role.rawValue).lineLimit(1).layoutPriority(1)
+                Text(snapshot.name).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+            } else {
+                Text(snapshot.name).lineLimit(1).fontWeight(isAppRoot ? .semibold : .regular).layoutPriority(1)
+                if let role { Text(role.rawValue).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            if isAppRoot {
+                Image(systemName: "checkmark.seal.fill").font(.system(size: 11)).foregroundStyle(Color.accentColor)
+                    .fixedSize()
+            }
             if snapshot.isTranslated { Text("Rosetta").font(.system(size: 9)).foregroundStyle(.secondary) }
         }
         // Only visible rows exist (the table reuses them), so a hover view per row is cheap.
@@ -264,5 +370,49 @@ private struct FixedRowHeight: NSViewRepresentable {
             for sub in view.subviews { if let t = firstTable(in: sub) { return t } }
             return nil
         }
+    }
+}
+
+/// Sort choices, shared by the toolbar and the View menu. A second pick of the current
+/// sort flips its direction, like a column header.
+struct SortMenuItems: View {
+    @EnvironmentObject var state: AppState
+
+    var body: some View {
+        ForEach(ListSort.allCases) { key in
+            Toggle(key.rawValue, isOn: Binding(get: { state.listSort == key }, set: { _ in state.sort(by: key) }))
+                .keyboardShortcut(KeyEquivalent(key.shortcut), modifiers: [.command, .option])
+        }
+        Divider()
+        Toggle("Ascending", isOn: Binding(get: { state.sortAscending }, set: { state.sort(by: state.listSort, ascending: $0) }))
+        Divider()
+        Toggle("Keep Rows in Place", isOn: $state.keepRowsInPlace).keyboardShortcut("l", modifiers: [.command, .option])
+        Toggle("Hold Rows While the Pointer Is Over the List", isOn: $state.holdWhilePointing)
+    }
+}
+
+struct SortMenu: View {
+    @EnvironmentObject var state: AppState
+    var body: some View {
+        Menu { SortMenuItems() } label: { Label("Sort", systemImage: "arrow.up.arrow.down") }
+            .tip("Sort by name, PID, CPU or memory (⌥⌘1 to ⌥⌘4; again to flip). Column headers sort too. Name and PID orders don't move as values change.")
+    }
+}
+
+/// "Name ↑" in the list's footer, plus why rows aren't moving when they're held.
+struct SortStatus: View {
+    @EnvironmentObject var state: AppState
+    var body: some View {
+        HStack(spacing: 4) {
+            if state.keepRowsInPlace {
+                Button { state.keepRowsInPlace = false } label: { Label("Held", systemImage: "pin.fill") }
+                    .buttonStyle(.link)
+                    .tip("Rows are held in place. Click to sort them again.")
+            } else if state.holdWhilePointing && state.pointerInList && (state.listSort == .cpu || state.listSort == .memory) {
+                Image(systemName: "hand.point.up.left").tip("Rows hold still while the pointer is over the list, so they don't move under a click")
+            }
+            Text("\(state.listSort.rawValue) \(state.sortAscending ? "↑" : "↓")").monospacedDigit()
+        }
+        .lineLimit(1).fixedSize()
     }
 }
