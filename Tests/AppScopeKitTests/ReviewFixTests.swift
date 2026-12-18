@@ -114,8 +114,9 @@ import Testing
         p.settings.files = [AppSettings.ConfigFile(path: path, size: 7, format: "JSON", secretKeys: [], settingCount: 1)]
         p.selectedFiles = [path]
         let script = try #require(p.deployScript())
-        #expect(script.contains(#"exec /usr/bin/sudo -H -u "$TARGET_USER" /bin/bash "$0""#))
-        #expect(!script.contains("chown"))
+        #expect(script.contains(#"/usr/bin/sudo -H -u "$TARGET_USER" /bin/bash "$COPY""#))
+        // The only file root hands over is its own temporary copy of the script, never one in the user's home.
+        #expect(script.components(separatedBy: "chown").count == 2 && script.contains(#"chown "$TARGET_USER" "$COPY""#))
 
         let yaml = dir.appendingPathComponent("config.yaml").path
         try Data("token: sk-live-0123456789abcdefghij\n".utf8).write(to: URL(fileURLWithPath: yaml))

@@ -12,6 +12,9 @@ struct DeployView: View {
     @State private var plan: DeployPlan?
     @State private var error: String?
     @State private var showState = false
+    @State private var buildPackage = false
+    @State private var includeApp = false
+    @State private var working = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -48,7 +51,7 @@ struct DeployView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Export Configuration").font(.title2.weight(.semibold))
-            Text("Deploy \(plan?.appName ?? "this app")'s current setup to other Macs: a configuration profile for Jamf or Intune, its preferences as a plist, a script for config files a profile can't set, and a check profile.")
+            Text("Give other Macs \(plan?.appName ?? "this app")'s current setup: a configuration profile for Jamf or Intune, a script (or installer package) for the settings a profile can't set, and check scripts that report whether each Mac matches. Every export includes guide.html, which explains each file.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -88,7 +91,7 @@ struct DeployView: View {
                 }
 
                 if !plan.settings.files.isEmpty {
-                    section("Config files", subtitle: "Kept in files, which a profile can't set. They go in deploy-config-files.sh: JSON is merged into the target's file, so its other keys and its own secrets stay.") {
+                    section("Config files", subtitle: "Kept in files, which a profile can't set. They go in apply-settings.sh: JSON is merged into the target's file, so its other keys and its own secrets stay, and paths in this home folder become each target user's.") {
                         ForEach(plan.settings.files) { f in
                             Toggle(isOn: Binding(
                                 get: { binding.wrappedValue.selectedFiles.contains(f.path) },
@@ -99,7 +102,9 @@ struct DeployView: View {
                                     Text(f.path.abbreviatingHome).font(.system(size: 12, design: .monospaced))
                                     Text("\(f.format), \(Format.bytes(UInt64(f.size))) · \(f.settingCount) setting\(f.settingCount == 1 ? "" : "s")"
                                          + (f.stateKeys.isEmpty ? "" : " · leaves out \(f.stateKeys.count) per-Mac key\(f.stateKeys.count == 1 ? "" : "s")")
-                                         + (f.secretKeys.isEmpty ? "" : " · \(f.secretKeys.count) secret\(f.secretKeys.count == 1 ? "" : "s") left out"))
+                                         + (f.secretKeys.isEmpty ? "" : " · \(f.secretKeys.count) secret\(f.secretKeys.count == 1 ? "" : "s") left out")
+                                         + (f.homePathCount == 0 ? "" : " · \(f.homePathCount) home path\(f.homePathCount == 1 ? "" : "s") rewritten per user")
+                                         + (f.skipReason.map { " · off by default: \($0)" } ?? ""))
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                             }
@@ -136,6 +141,52 @@ struct DeployView: View {
                         if !plan.systemExtensions.isEmpty {
                             Toggle("Allow system extensions: " + plan.systemExtensions.map { "\($0.bundleID) (\($0.type))" }.joined(separator: ", "), isOn: binding.options.includeSystemExtensions)
                                 .tip("A system-extension policy payload for team \(plan.teamID ?? "?")")
+                        }
+                    }
+                }
+
+                section("Installer package", subtitle: "One .pkg that installs the settings script and a login agent, so the user logged in now gets the setup at once and every other user at their first login. Jamf and Intune (macOS app (PKG)) take it unsigned.") {
+                    Toggle("Build an installer package", isOn: $buildPackage)
+                    Toggle("Put this Mac's copy of \(plan.appName) in the package", isOn: $includeApp)
+                        .disabled(!buildPackage).padding(.leading, 18)
+                        .tip("Repackages the app as it is here (version \(plan.requirements.version ?? "?")). Check the vendor's licence allows it; the vendor's updater still handles updates.")
+                }
+
+                section("What the other Macs need", subtitle: plan.requirements.installSummary) {
+                    let risks = plan.requirements.risks
+                    if risks.isEmpty { Text("Nothing found that would stop it running on another Mac of the same kind.").font(.callout).foregroundStyle(.secondary) }
+                    ForEach(risks, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Theme.warn) }
+                    ForEach(plan.requirements.howToGetTheApp, id: \.self) { s in
+                        Text("\(s.platform): ").font(.callout.weight(.semibold)) + Text(s.text).font(.callout)
+                    }
+                }
+
+                section("What you'll get", subtitle: "Each file, what it's for, and what it can't do. guide.html in the export says the same with the steps for Jamf, Intune and by hand.") {
+                    var preview = plan
+                    let _ = preview.options.package = buildPackage
+                    ForEach(ExportArtifact.all(for: preview).filter { !$0.howTo.isEmpty }) { a in
+                        DisclosureGroup {
+                            VStack(alignment: .leading, spacing: 4) {
+                                ForEach(a.holds, id: \.self) { Text("• " + $0).font(.caption) }
+                                if !a.useFor.isEmpty { Text("Use it for: " + a.useFor.joined(separator: "; ")).font(.caption).foregroundStyle(.secondary) }
+                                if !a.cannot.isEmpty { Text("It can't: " + a.cannot.joined(separator: "; ")).font(.caption).foregroundStyle(Theme.warn) }
+                                ForEach(a.howTo, id: \.self) { s in
+                                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                        Text(s.platform + ":").font(.caption.weight(.semibold))
+                                        Text(s.text).font(.caption)
+                                        if let link = s.link, let url = URL(string: link) { Link("Docs", destination: url).font(.caption) }
+                                    }
+                                }
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.leading, 4)
+                        } label: {
+                            HStack {
+                                Text(a.title).font(.callout.weight(.semibold))
+                                Text(a.file).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                                Spacer()
+                                Text(a.what).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
                         }
                     }
                 }
@@ -198,21 +249,35 @@ struct DeployView: View {
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
             Button("Save .mobileconfig…") { saveOne(mobileconfig: true) }.disabled(plan == nil)
                 .tip("Save just the configuration profile")
-            Button("Export All…") { exportAll() }.keyboardShortcut(.defaultAction).disabled(plan == nil)
-                .tip("Write the .mobileconfig, .plist, deploy script, check profile, and README to <captures>/<app>/Deploy/<date_time>/")
+            if working { ProgressView().controlSize(.small) }
+            Button("Export All…") { exportAll() }.keyboardShortcut(.defaultAction).disabled(plan == nil || working)
+                .tip("Write the profile, settings script, check scripts, guide and README (and the package, if chosen) to <captures>/<app>/Deploy/<date_time>/, then open the guide")
         }
     }
 
     private func exportAll() {
         guard let plan else { return }
-        do {
-            let app = EvidenceFolder.appName(bundle: profile.bundle, processName: plan.appName)
-            let folder = try EvidenceFolder(app: "Deploy", root: CaptureRoot.resolve().url.appendingPathComponent(EvidenceFolder.safeName(app))).url
-            let files = try plan.write(to: folder, profile: profile)
-            dismiss()
-            state.show("Exported \(files.count) files for \(plan.appName).", actionTitle: "Show") { NSWorkspace.shared.open(folder) }
-        } catch {
-            self.error = "Couldn't export: \(error)"
+        let profile = self.profile
+        let package = buildPackage ? DeployPackage.Request(includeApp: includeApp) : nil
+        working = true
+        // Building a package (and copying the app into it) takes seconds to minutes: off the main thread.
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result { () -> (URL, [URL]) in
+                let app = EvidenceFolder.appName(bundle: profile.bundle, processName: plan.appName)
+                let folder = try EvidenceFolder(app: "Deploy", root: CaptureRoot.resolve().url.appendingPathComponent(EvidenceFolder.safeName(app))).url
+                return (folder, try plan.write(to: folder, profile: profile, package: package))
+            }
+            Task { @MainActor in
+                working = false
+                switch result {
+                case .success(let (folder, files)):
+                    dismiss()
+                    NSWorkspace.shared.open(folder.appendingPathComponent(DeployPlan.FileName.guide))
+                    state.show("Exported \(files.count + 3) files for \(plan.appName) and opened the guide.", actionTitle: "Show") { NSWorkspace.shared.open(folder) }
+                case .failure(let e):
+                    self.error = "Couldn't export: \(e)"
+                }
+            }
         }
     }
 

@@ -175,23 +175,27 @@ See [checks/](checks/) for a template with every key and two examples.
 
 ## Deploying an app's setup: `appscope export-config`
 
-Exports what a working install looks like so other Macs can get the same setup:
+Exports what a working install looks like so other Macs can get the same setup, and checks afterwards that they did. Every export includes `guide.html`, which explains each file for that app: what it holds, what it is for, what it can't do, and the steps for Jamf Pro, Intune, another MDM or no MDM. [docs/guide/index.html](docs/guide/index.html) is the one-page picture of how AppScope works.
 
 ```bash
 appscope export-config Claude --list                       # what was found, and what would be exported
 appscope export-config Claude                              # write everything to <captures>/Claude/Deploy/<date_time>/
+appscope export-config Claude --pkg                        # also an installer package for every user of each Mac
+appscope export-config Claude --pkg --with-app             # ...with this Mac's copy of the app in it
 appscope export-config Zoom --set-once --privacy desktop,documents --mobileconfig zoom.mobileconfig
 ```
 
 | File | What it's for |
 |---|---|
-| `<bundle-id>.mobileconfig` | Configuration profile: the app's preferences (managed, or `--set-once` so users can change them), plus a **privacy (PPPC)** payload pinned to its code signature, **managed login items** for its launchd jobs, a **system-extension** policy if it ships one, and optionally **notifications**. Upload to Jamf (Configuration Profiles › Upload) or Intune (Templates › Custom). Unsigned unless `--sign <identity>`; Jamf and Intune sign on delivery. |
+| `<bundle-id>.mobileconfig` | Configuration profile: the app's preferences (managed, or `--set-once` so users can change them), plus a **privacy (PPPC)** payload pinned to its code signature, **managed login items** for its launchd jobs (and the package's login agent), a **system-extension** policy if it ships one, and optionally **notifications**. Upload to Jamf (Configuration Profiles › Upload) or Intune (Templates › Custom). Unsigned unless `--sign <identity>`; Jamf and Intune sign on delivery. |
 | `<bundle-id>.plist` | The preferences alone: Jamf "Application & Custom Settings", Intune "Preference file", or `defaults import`. |
-| `deploy-config-files.sh` | Settings a profile **can't** set because the app keeps them in files (JSON, YAML, INI…), common for Electron apps such as Claude. Run as root from a Jamf policy or Intune shell script. JSON is deep-merged into the target's file, so its other keys and its own secrets stay. |
-| `check-profile.yaml` | An `appscope check` profile for the same install. |
-| `README.txt`, `deploy-plan.json` | Upload steps, and everything found (secrets blanked). |
+| `apply-settings.sh` | Settings a profile **can't** set because the app keeps them in files (JSON, YAML, INI…), common for Electron apps such as Claude, plus the preferences as the user's own values. Run as root from a Jamf policy (it understands Jamf's arguments; parameter 4 may be `--once`) or an Intune shell script; it re-runs itself as the user. JSON is deep-merged into the target's file, so its other keys and its own secrets stay. Paths in the source user's home folder are written as each target user's home. `--once` skips users it already ran for. |
+| `<App>-settings-<export>.pkg` | With `--pkg`: installs `apply-settings.sh` and a login agent, so the user logged in now gets the setup at once and every other user at their first login; `uninstall.sh` beside it removes both. `--with-app` adds this Mac's copy of the app (check the vendor's licence). Signed with a Developer ID Installer identity when one is in the keychain or given with `--pkg-sign`; unsigned works for Jamf and Intune's "macOS app (PKG)" type, while Intune's line-of-business type needs it signed ([create the certificate](https://developer.apple.com/account/resources/certificates/add)). |
+| `jamf-extension-attribute.sh`, `intune-custom-attribute.sh` | Check scripts for every target Mac, needing nothing but macOS: app present at the same path, bundle ID, version at least the exported one, signature and team, notarization, profile installed, preferences as the user sees them, config files present. Print `PASS`, `NOT INSTALLED`, or `FAIL:` and what differs. |
+| `check-profile.yaml` | An `appscope check` profile for the same install, for Macs that have AppScope. |
+| `guide.html`, `README.txt`, `deploy-plan.json` | The guide, the same as text, and everything found (secrets blanked, home folder shown as `~`). |
 
-What's left out by default: values that look like secrets (tokens, passwords, keys: `--include-secrets` to keep them), per-Mac state (window positions, timestamps, device names, install IDs, PIDs) and keys macOS frameworks write (`NS…`, `Apple…`, Sparkle's `SU…`); `--add`, `--only` and `--skip` change the choice. Privacy services come from the app's usage descriptions (Desktop, Documents, Downloads, Calendar…). MDM can't grant Camera or Microphone (only deny), and can only let standard users approve Screen Recording, so those are off unless you ask. In the app, **Export Configuration…** shows the same choices as checkboxes.
+What's left out by default: values that look like secrets (tokens, passwords, keys: `--include-secrets` to keep them), per-Mac state (window positions, timestamps, device names, install IDs, account and device IDs, temporary folders, PIDs), preferences that name this user's home folder (a profile can't rewrite them per user), keys macOS frameworks write (`NS…`, `Apple…`, Sparkle's `SU…`), and config files the app rewrites while it runs (`last-run-marks.json`, downloads in progress, temp lists: the list shows the reason). `--add`, `--only` and `--skip` change the preference choice, `--add-file` and `--skip-file` the files. Privacy services come from the app's usage descriptions (Desktop, Documents, Downloads, Calendar…). MDM can't grant Camera or Microphone (only deny), and can only let standard users approve Screen Recording, so those are off unless you ask. In the app, **Export Configuration…** shows the same choices as checkboxes, explains each output before you write it, offers the package, and opens `guide.html` afterwards.
 
 ## Install monitoring: `appscope install` and `appscope watch`
 

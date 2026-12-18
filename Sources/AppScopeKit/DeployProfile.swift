@@ -19,6 +19,11 @@ public struct DeployPlan: Codable, Sendable {
     public var privacy: [PrivacyService]
     public var backgroundItems: [BackgroundItem]
     public var systemExtensions: [SystemExtension]
+    /// What the target Mac needs and where the app came from.
+    public var requirements: AppRequirements
+    /// Identifies this export: the deploy script records it per user so `--once` runs only once.
+    public var exportID: String
+    public var exportedAt: Date
 
     public struct Options: Codable, Sendable, Equatable {
         /// Managed ("Forced": users can't change them) or set once as defaults.
@@ -32,6 +37,12 @@ public struct DeployPlan: Codable, Sendable {
         /// "com.aes256.appscope" style prefix for payload identifiers.
         public var identifierPrefix = "com.aes256.appscope"
         public var organization = AppScope.organization
+        /// Also apply the preferences from the deploy script (once per user, users can change them
+        /// afterwards), for Macs without MDM or before the profile arrives.
+        public var preferencesInScript = true
+        /// A package will install the deploy script with a login agent: the profile then lists
+        /// that agent as a managed login item.
+        public var package = false
         public init() {}
     }
 
@@ -104,15 +115,28 @@ extension DeployPlan {
         for d in settings.domains where d.scope != .managed {
             selected[d.name, default: []] += d.items.filter { $0.included || (options.includeSecrets && $0.kind == .secret) }.map(\.key)
         }
+        let now = Date()
+        let stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.dateFormat = "yyyyMMdd-HHmmss"
         return DeployPlan(appName: name, bundleID: bundleID, appPath: appPath, teamID: appSig.teamID,
                           codeRequirement: CodeSignature.designatedRequirement(path: appPath),
                           settings: settings, selectedKeys: selected.mapValues { Array(Set($0)).sorted() },
-                          selectedFiles: settings.files.filter { $0.settingCount > 0 && ($0.format == "JSON" || $0.secretKeys.isEmpty || options.includeSecrets) }.map(\.path),
+                          selectedFiles: settings.files.filter { $0.skipReason == nil && $0.settingCount > 0 && ($0.format == "JSON" || $0.secretKeys.isEmpty || options.includeSecrets) }.map(\.path),
                           options: options,
                           privacy: privacyServices(info: info, entitlements: appSig.entitlementKeys),
                           backgroundItems: backgroundItems(appPath: appPath, bundleID: bundleID, teamID: appSig.teamID, launchd: profile.launchd),
-                          systemExtensions: systemExtensions(appPath: appPath))
+                          systemExtensions: systemExtensions(appPath: appPath),
+                          requirements: AppRequirements.from(profile: profile, appPath: appPath, info: info, signature: appSig),
+                          exportID: stamp.string(from: now), exportedAt: now)
     }
+
+    /// Label of the login agent a package installs.
+    public var agentLabel: String { "\(options.identifierPrefix).deploy.\(bundleID)" }
+    /// Where a package puts the deploy script and its files.
+    public var packageFolder: String { "/Library/Application Support/AppScope/Deploy/\(bundleID)" }
+    /// The payload identifier of the exported profile, which the check script looks for.
+    public var profileIdentifier: String { options.identifierPrefix + "." + bundleID }
 
     // MARK: Discovery
 
@@ -215,7 +239,7 @@ extension DeployPlan {
     /// `sign(_:identity:)` for one you'll install by hand.
     public func mobileconfig(now: Date = Date()) throws -> Data {
         var payloads: [[String: Any]] = []
-        let prefix = options.identifierPrefix + "." + bundleID
+        let prefix = profileIdentifier
         func payload(_ type: String, _ name: String, _ suffix: String, _ content: [String: Any]) -> [String: Any] {
             var p = content
             p["PayloadType"] = type
@@ -253,8 +277,10 @@ extension DeployPlan {
             payloads.append(payload("com.apple.TCC.configuration-profile-policy", "\(appName) privacy permissions", "pppc", ["Services": services]))
         }
 
-        if options.includeBackgroundItems, !backgroundItems.isEmpty {
-            let rules = backgroundItems.map { ["RuleType": $0.ruleType, "RuleValue": $0.value, "Comment": $0.comment] }
+        var items = backgroundItems
+        if options.package { items.append(BackgroundItem(ruleType: "Label", value: agentLabel, comment: "AppScope login agent that applies the settings for each user")) }
+        if options.includeBackgroundItems, !items.isEmpty {
+            let rules = items.map { ["RuleType": $0.ruleType, "RuleValue": $0.value, "Comment": $0.comment] }
             payloads.append(payload("com.apple.servicemanagement", "\(appName) background items", "loginitems", ["Rules": rules]))
         }
 
@@ -282,7 +308,7 @@ extension DeployPlan {
             "PayloadIdentifier": prefix,
             "PayloadUUID": UUID().uuidString,
             "PayloadDisplayName": "\(appName) configuration",
-            "PayloadDescription": "Settings and permissions for \(appName) (\(bundleID)), exported by \(AppScope.productName) \(AppScope.version) from a working install on \(ISO8601DateFormatter().string(from: now)).",
+            "PayloadDescription": "Settings and permissions for \(appName) (\(bundleID)), exported by \(AppScope.productName) \(AppScope.version) from a working install (export \(exportID)).",
             "PayloadOrganization": options.organization,
             "PayloadScope": "System",
             "PayloadRemovalDisallowed": false,
@@ -305,41 +331,80 @@ extension DeployPlan {
         return signed
     }
 
-    /// A shell script that writes the chosen config files into the logged-in user's home
-    /// (Jamf/Intune run scripts as root). Existing files are backed up first. Secrets are
-    /// written as REDACTED unless `includeSecrets`.
-    public func deployScript() -> String? {
+    /// A shell script that applies the chosen config files (and, with `preferencesInScript`, the
+    /// preferences) for one user. Jamf and Intune run scripts as root; as root it re-runs itself
+    /// as the logged-in user (or the user named as its argument), so every write has that user's
+    /// rights only. `--once` skips users it has already run for, which is how the package's login
+    /// agent covers users who log in later. This user's home path in the files becomes the target
+    /// user's. Secrets are left out unless `includeSecrets`.
+    public func deployScript(home: String = AppSettings.home) -> String? {
         let files = settings.files.filter { selectedFiles.contains($0.path) }
-        guard !files.isEmpty else { return nil }
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let prefs = options.preferencesInScript ? preferences().filter { !$0.value.isEmpty } : [:]
+        guard !files.isEmpty || !prefs.isEmpty else { return nil }
+        let token = AppSettings.homeToken
+        func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
         var out = """
         #!/bin/bash
-        # Deploys \(appName) (\(bundleID)) config files, exported by \(AppScope.productName) \(AppScope.version).
-        # Run as root from Jamf (Policies › Scripts) or Intune (Shell scripts), or as the user.
-        # As root it re-runs itself as the logged-in user, so every write has that user's rights only.
-        # Each file goes to the same place under the logged-in user's home; existing files are kept as *.appscope-backup.
-        # JSON files are merged into the target's file (its other keys, and its own secrets, stay);
-        # other files are replaced. Keys that were this Mac's state are left out.
+        # Applies \(appName) (\(bundleID)) settings for one user. Exported by \(AppScope.productName) \(AppScope.version), export \(exportID).
+        # Run as root from Jamf (Policies › Scripts) or Intune (Devices › macOS › Shell scripts), or as the user.
+        #   apply-settings.sh [--once] [user]
+        # As root it re-runs itself as the logged-in user (or the user named), so every write has that user's rights only.
+        # --once: do nothing if this export was already applied for the user (the package's login agent uses this).
+        # Files go to the same place under the user's home; existing files are kept as *.appscope-backup.
+        # JSON files are merged into the user's file (its other keys, and its own secrets, stay); other files are replaced.
+        # Preferences are written once as the user's own values: they can change them later (a profile can enforce them instead).
+        # Paths in the source user's home folder are written as the target user's home.
         set -euo pipefail
+
+        EXPORT_ID=\(q(exportID))
+        BUNDLE_ID=\(q(bundleID))
+        # Jamf passes the target volume, computer name and user name, then parameters 4 to 11.
+        # Parameter 4 may be --once.
+        if [ "${1:-}" = "/" ]; then
+          JAMF_USER="${3:-}"; JAMF_P4="${4:-}"
+          set --
+          if [ "$JAMF_P4" = "--once" ]; then set -- --once; fi
+          if [ -n "$JAMF_USER" ]; then set -- "$@" "$JAMF_USER"; fi
+        fi
+        ONCE=0
+        if [ "${1:-}" = "--once" ]; then ONCE=1; shift; fi
 
         if [ "$(id -u)" -eq 0 ]; then
           TARGET_USER="${1:-$(/usr/bin/stat -f%Su /dev/console)}"
-          if [ -z "$TARGET_USER" ] || [ "$TARGET_USER" = "root" ] || [ "$TARGET_USER" = "loginwindow" ]; then
+          if [ -z "$TARGET_USER" ] || [ "$TARGET_USER" = "root" ] || [ "$TARGET_USER" = "loginwindow" ] || [ "$TARGET_USER" = "_mbsetupuser" ]; then
             echo "No user logged in; pass a user name as the first argument." >&2; exit 1
           fi
-          # Root writing into a user's home would follow any symlink the user planted there
-          # (config.json -> /etc/sudoers). Run the rest as that user instead.
+          /usr/bin/id -u "$TARGET_USER" >/dev/null 2>&1 || { echo "No user $TARGET_USER." >&2; exit 1; }
           [ -f "$0" ] || { echo "Run this script from a file, not from standard input." >&2; exit 1; }
-          exec /usr/bin/sudo -H -u "$TARGET_USER" /bin/bash "$0"
+          # Root writing into a user's home would follow any symlink the user planted there
+          # (config.json -> /etc/sudoers), so the rest runs as that user. MDM agents keep their
+          # scripts in folders only root can read: hand the user a copy.
+          COPY="$(/usr/bin/mktemp /private/tmp/appscope-apply.XXXXXX)"
+          /bin/cat "$0" > "$COPY"
+          /usr/sbin/chown "$TARGET_USER" "$COPY"
+          /bin/chmod 500 "$COPY"
+          ARGS=(); [ "$ONCE" -eq 1 ] && ARGS+=(--once)
+          set +e
+          /usr/bin/sudo -H -u "$TARGET_USER" /bin/bash "$COPY" "${ARGS[@]+"${ARGS[@]}"}"
+          STATUS=$?
+          /bin/rm -f "$COPY"
+          exit $STATUS
         fi
         TARGET_USER="$(id -un)"
         TARGET_HOME="$(/usr/bin/dscl . -read "/Users/$TARGET_USER" NFSHomeDirectory | /usr/bin/awk '{print $2}')"
+        [ -d "$TARGET_HOME" ] || TARGET_HOME="$HOME"
+        # A user may aim it at another folder of their own, to try it out first.
+        TARGET_HOME="${APPSCOPE_TARGET_HOME:-$TARGET_HOME}"
+        MARK="$TARGET_HOME/Library/Application Support/AppScope/Applied/$BUNDLE_ID.$EXPORT_ID"
+        if [ "$ONCE" -eq 1 ] && [ -f "$MARK" ]; then echo "Already applied for $TARGET_USER (export $EXPORT_ID)."; exit 0; fi
 
         write_file() {  # <path relative to home> <base64 contents>: replaces the file (backup kept)
-          local dest="$TARGET_HOME/$1"
+          local dest="$TARGET_HOME/$1" content
           /bin/mkdir -p "$(/usr/bin/dirname "$dest")"
           if [ -f "$dest" ]; then /bin/cp -p "$dest" "$dest.appscope-backup"; fi
-          echo "$2" | /usr/bin/base64 -D > "$dest"
+          content="$(echo "$2" | /usr/bin/base64 -D; echo x)"
+          content="${content%x}"
+          printf '%s' "${content//\(token)/$TARGET_HOME}" > "$dest"
           echo "Wrote $dest"
         }
 
@@ -347,11 +412,13 @@ extension DeployPlan {
           local dest="$TARGET_HOME/$1"
           /bin/mkdir -p "$(/usr/bin/dirname "$dest")"
           if [ -f "$dest" ]; then /bin/cp -p "$dest" "$dest.appscope-backup"; fi
-          /usr/bin/osascript -l JavaScript - "$dest" "$2" <<'JXA'
+          /usr/bin/osascript -l JavaScript - "$dest" "$2" "$TARGET_HOME" <<'JXA'
         ObjC.import('Foundation')
         function run(argv) {
           var dest = argv[0]
-          var incoming = JSON.parse($.NSString.alloc.initWithDataEncoding($.NSData.alloc.initWithBase64EncodedStringOptions(argv[1], 0), 4).js)
+          var text = $.NSString.alloc.initWithDataEncoding($.NSData.alloc.initWithBase64EncodedStringOptions(argv[1], 0), 4).js
+          var home = JSON.stringify(argv[2]).slice(1, -1)
+          var incoming = JSON.parse(text.split('\(token)').join(home))
           var existing = {}
           if ($.NSFileManager.defaultManager.fileExistsAtPath(dest)) {
             try { existing = JSON.parse($.NSString.stringWithContentsOfFileEncodingError(dest, 4, null).js) } catch (e) { existing = {} }
@@ -362,15 +429,37 @@ extension DeployPlan {
           if (!$(JSON.stringify(out, null, 2)).writeToFileAtomicallyEncodingError(dest, false, 4, null)) { throw new Error('could not write ' + dest) }
         }
         JXA
-          [ $? -eq 0 ] || { echo "Couldn't merge $dest" >&2; return 1; }
           echo "Merged $dest"
+        }
+
+        apply_prefs() {  # <domain> <base64 XML plist>: merges these keys into the user's preferences
+          /usr/bin/osascript -l JavaScript - "$1" "$2" "$TARGET_HOME" <<'JXA'
+        ObjC.import('Foundation')
+        function run(argv) {
+          var xml = $.NSString.alloc.initWithDataEncoding($.NSData.alloc.initWithBase64EncodedStringOptions(argv[1], 0), 4).js
+          var home = argv[2].replace(/&/g, '&amp;').replace(/</g, '&lt;')
+          var data = $(xml.split('\(token)').join(home)).dataUsingEncoding(4)
+          var incoming = $.NSPropertyListSerialization.propertyListWithDataOptionsFormatError(data, 0, null, null)
+          var defaults = $.NSUserDefaults.standardUserDefaults
+          var merged = $.NSMutableDictionary.dictionary
+          var current = defaults.persistentDomainForName(argv[0])
+          if (current && !current.isNil()) merged.addEntriesFromDictionary(current)
+          merged.addEntriesFromDictionary(incoming)
+          defaults.setPersistentDomainForName(merged, argv[0])
+        }
+        JXA
+          echo "Set preferences for $1"
         }
 
 
         """
+        for (domain, values) in prefs.sorted(by: { $0.key < $1.key }) {
+            guard let xml = try? PlistValue.xml(values.mapValues(\.object)) else { continue }
+            out += "apply_prefs \(q(domain)) '\(AppSettings.tokenizeHome(xml, home: home).base64EncodedString())'\n"
+        }
         for f in files {
-            guard let data = AppSettings.deployableContents(of: f, includeSecrets: options.includeSecrets) else {
-                out += "# Skipped \(f.path): it holds secrets (\(f.secretKeys.joined(separator: ", "))) and isn't JSON, so they can't be left out.\n"
+            guard let data = AppSettings.deployableContents(of: f, includeSecrets: options.includeSecrets, home: home) else {
+                out += "# Skipped \(f.path.abbreviatingHome): it holds secrets (\(f.secretKeys.joined(separator: ", "))) and isn't JSON, so they can't be left out.\n"
                     + "# Export with --include-secrets to deploy it as it is.\n"
                 continue
             }
@@ -380,15 +469,42 @@ extension DeployPlan {
                     : "# Secrets left out (the target keeps its own): \(f.secretKeys.joined(separator: ", "))\n"
             }
             if !f.stateKeys.isEmpty { out += "# Left out (this Mac's state): \(f.stateKeys.joined(separator: ", "))\n" }
-            out += (f.format == "JSON" ? "merge_json" : "write_file") + " '\(rel.replacingOccurrences(of: "'", with: "'\\''"))' '\(data.base64EncodedString())'\n"
+            if f.homePathCount > 0 { out += "# \(f.homePathCount) path\(f.homePathCount == 1 ? "" : "s") in the home folder, written for the target user\n" }
+            out += (f.format == "JSON" ? "merge_json" : "write_file") + " \(q(rel)) '\(data.base64EncodedString())'\n"
         }
+        // Comments name keys and paths; this user's home shows as ~ there.
+        out = out.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+            line.hasPrefix("#") ? line.replacingOccurrences(of: home + "/", with: "~/").replacingOccurrences(of: home, with: "~") : String(line)
+        }.joined(separator: "\n")
+        out += """
+
+        /bin/mkdir -p "$(/usr/bin/dirname "$MARK")"
+        /bin/date -u +%Y-%m-%dT%H:%M:%SZ > "$MARK"
+        echo "Applied \(appName) settings for $TARGET_USER (export $EXPORT_ID)."
+
+        """
         return out
     }
 
-    /// Writes everything into `folder`: <id>.plist, <id>.mobileconfig, deploy-config-files.sh,
-    /// check-profile.yaml, and README.txt. Returns the files written.
+    /// File names in an export folder.
+    public enum FileName {
+        public static let script = "apply-settings.sh"
+        public static let checkProfile = "check-profile.yaml"
+        public static let jamfCheck = "jamf-extension-attribute.sh"
+        public static let intuneCheck = "intune-custom-attribute.sh"
+        public static let guide = "guide.html"
+        public static let readme = "README.txt"
+        public static let plan = "deploy-plan.json"
+    }
+
+    /// Writes everything into `folder`: <id>.mobileconfig, <id>.plist, apply-settings.sh,
+    /// check-profile.yaml, the Jamf and Intune check scripts, guide.html, README.txt and
+    /// deploy-plan.json; with `package`, also the .pkg. Returns the files written.
     @discardableResult
-    public func write(to folder: URL, profile: InstallProfile, sign identity: String? = nil) throws -> [URL] {
+    public func write(to folder: URL, profile: InstallProfile, sign identity: String? = nil,
+                      package: DeployPackage.Request? = nil) throws -> [URL] {
+        var plan = self
+        if package != nil { plan.options.package = true }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var written: [URL] = []
         func save(_ name: String, _ data: Data, executable: Bool = false) throws {
@@ -399,14 +515,25 @@ extension DeployPlan {
             if executable { try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path) }
             written.append(url)
         }
-        if !(preferences()[bundleID] ?? [:]).isEmpty { try save("\(bundleID).plist", try plist()) }
-        var config = try mobileconfig()
+        if !(plan.preferences()[bundleID] ?? [:]).isEmpty { try save("\(bundleID).plist", try plan.plist()) }
+        var config = try plan.mobileconfig()
         if let identity { config = try Self.sign(config, identity: identity) }
         try save("\(bundleID).mobileconfig", config)
-        if let script = deployScript() { try save("deploy-config-files.sh", Data(script.utf8), executable: true) }
-        try save("check-profile.yaml", Data(CheckProfile.baseline(from: profile).utf8))
-        try save("README.txt", Data(readme(signed: identity != nil).utf8))
-        try save("deploy-plan.json", try LogExport.encoder(pretty: true).encode(redactedForReport()))
+        if let script = plan.deployScript() { try save(FileName.script, Data(script.utf8), executable: true) }
+        try save(FileName.checkProfile, Data(CheckProfile.baseline(from: profile).utf8))
+        try save(FileName.jamfCheck, Data(plan.checkScript(for: .jamf).utf8), executable: true)
+        try save(FileName.intuneCheck, Data(plan.checkScript(for: .intune).utf8), executable: true)
+        var pkg: DeployPackage.Result?
+        if let package {
+            pkg = try DeployPackage.build(plan: plan, exportFolder: folder, request: package)
+            written.append(pkg!.url)
+        }
+        let names = written.map(\.lastPathComponent) + [FileName.guide, FileName.readme, FileName.plan]
+        try save(FileName.guide, Data(ExportGuide.html(plan: plan, files: names, signedProfile: identity != nil, package: pkg).utf8))
+        try save(FileName.readme, Data(plan.readme(files: names, signed: identity != nil, package: pkg).utf8))
+        // A review file: this user's home shows as ~.
+        let report = String(decoding: try LogExport.encoder(pretty: true).encode(plan.redactedForReport()), as: UTF8.self)
+        try save(FileName.plan, Data(report.replacingOccurrences(of: AppSettings.home + "/", with: "~/").utf8))
         return written
     }
 
@@ -439,36 +566,33 @@ extension DeployPlan {
         if options.includeNotifications { out.append("Notifications: allowed (alerts, badges, sounds)") }
         let files = settings.files.filter { selectedFiles.contains($0.path) }
         if !files.isEmpty {
-            out.append("Config files (deploy script, not the profile): " + files.map { ($0.path as NSString).lastPathComponent }.joined(separator: ", "))
+            out.append("Config files (\(FileName.script), not the profile): " + files.map { ($0.path as NSString).lastPathComponent }.joined(separator: ", "))
+            let home = files.reduce(0) { $0 + $1.homePathCount }
+            if home > 0 { out.append("  \(home) home-folder path\(home == 1 ? "" : "s") rewritten for each target user") }
         }
         return out + settings.notes
     }
 
-    func readme(signed: Bool) -> String {
-        """
-        \(appName) (\(bundleID)): deployment files
-        Exported by \(AppScope.productName) \(AppScope.version) on \(Host.current().localizedName ?? "this Mac"), \(ISO8601DateFormatter().string(from: Date())).
+    func readme(files: [String], signed: Bool, package: DeployPackage.Result?) -> String {
+        var out = """
+        \(appName) \(requirements.version ?? "") (\(bundleID)): deployment files
+        Exported by \(AppScope.productName) \(AppScope.version), export \(exportID). Open guide.html for the full guide.
 
         \(summary().map { "  " + $0 }.joined(separator: "\n"))
 
         FILES
-          \(bundleID).mobileconfig   Configuration profile: preferences plus the payloads above. \(signed ? "Signed." : "Unsigned (Jamf and Intune sign it when they deliver it).")
-          \(bundleID).plist          Preferences only. Jamf: Configuration Profiles › Application & Custom Settings › Upload.
-                                     Intune: Devices › macOS › Configuration › Templates › Preference file. Locally: defaults import \(bundleID) \(bundleID).plist
-          deploy-config-files.sh     Config files a profile can't set (if any). Run as root from a Jamf policy or Intune shell script.
-          check-profile.yaml         An AppScope check profile for the same install: appscope check --checks <folder> on other Macs.
-          deploy-plan.json           Everything AppScope found, secrets blanked.
 
-        JAMF PRO
-          Computers › Configuration Profiles › Upload › \(bundleID).mobileconfig, then scope it.
-        INTUNE
-          Devices › macOS › Configuration › Create › Templates › Custom, upload \(bundleID).mobileconfig, Deployment channel: Device channel.
-        BY HAND (testing)
-          open \(bundleID).mobileconfig, then approve it in System Settings › General › Device Management.
-
-        NOTES
-          Privacy payloads can't grant Camera or Microphone (only deny), and can only let standard users approve Screen Recording.
-          Review the settings before deploying: "managed" ones can't be changed by users.
         """
+        for a in ExportArtifact.all(for: self, package: package, signedProfile: signed) where files.contains(a.file) {
+            out += "  \(a.file)\n    \(a.what)\n"
+            for s in a.howTo { out += "    \(s.platform): \(s.text)\n" }
+            out += "\n"
+        }
+        out += """
+        WHAT THIS EXPORT CAN'T CARRY
+        \(ExportArtifact.limits(for: self).map { "  - " + $0 }.joined(separator: "\n"))
+
+        """
+        return out
     }
 }
