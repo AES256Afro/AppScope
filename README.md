@@ -27,7 +27,7 @@ make app        # builds build/AppScope.app (ad-hoc signed; Developer ID signing
 make run-app    # builds and opens it
 ```
 
-The window follows [ui-mockup.html](ui-mockup.html): a brand bar, a live process list (filter, sort by any column, "My Processes", a health dot for every process you've inspected, and Group by App, ⌥⌘G, which puts each app's helpers under one row marked as the app, each labelled by role: renderer, GPU, network, XPC service, login item, child process), and for the selected process:
+The window follows [ui-mockup.html](ui-mockup.html): a brand bar, a live process list (filter, sort by name, PID, CPU or memory from a column header, the Sort button or View › Sort By (⌥⌘1 to ⌥⌘4, again to flip; kept between launches), Keep Rows in Place (⌥⌘L) to stop rows moving while CPU and memory keep updating, rows that hold still while the pointer is over the list, "My Processes", a health dot for every process you've inspected, and Group by App, ⌥⌘G, which puts each app's helpers under one row marked as the app, each labelled by role: renderer, GPU, network, XPC service, login item, child process), and for the selected process:
 
 | Tab | What it shows |
 |---|---|

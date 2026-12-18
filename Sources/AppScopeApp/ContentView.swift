@@ -39,8 +39,16 @@ struct ContentView: View {
             }
             ToolbarItem {
                 Toggle(isOn: $state.groupByApp) { Label("Group by App", systemImage: state.groupByApp ? "square.stack.3d.up.fill" : "square.stack.3d.up") }
-                    .tip(state.groupByApp ? "Grouped by app: each app is one row (marked APP), its helpers under it with what each one does. Click for one row per process. ⌥⌘G"
+                    .tip(state.groupByApp ? "Grouped by app: each app is one row (the seal marks the app itself), its helpers under it with what each one does. Click for one row per process. ⌥⌘G"
                                           : "Group by App: one row per app with its helpers under it, labelled by role (renderer, GPU, network, XPC service…), and the app's totals. ⌥⌘G")
+            }
+            ToolbarItem {
+                SortMenu()
+            }
+            ToolbarItem {
+                Toggle(isOn: $state.keepRowsInPlace) { Label("Keep Rows in Place", systemImage: state.keepRowsInPlace ? "pin.fill" : "pin") }
+                    .tip(state.keepRowsInPlace ? "Rows are held in place while CPU and memory keep updating; new processes appear at the bottom. Click to sort again. ⌥⌘L"
+                                               : "Keep Rows in Place: stop rows moving while you read the list. CPU and memory still update. ⌥⌘L")
             }
             ToolbarItem {
                 Button { state.refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
@@ -169,10 +177,33 @@ struct ProcessListView: View {
                                role: row.role, isAppRoot: row.isAppRoot, members: members).equatable()
     }
 
+    private var rowSort: Binding<[KeyPathComparator<ProcessRow>]> {
+        state.tableSort([.name: \ProcessRow.name, .pid: \ProcessRow.pid, .cpu: \ProcessRow.cpu, .memory: \ProcessRow.memory]) { key, order in
+            switch key {
+            case .name: return KeyPathComparator(\ProcessRow.name, order: order)
+            case .pid: return KeyPathComparator(\ProcessRow.pid, order: order)
+            case .cpu: return KeyPathComparator(\ProcessRow.cpu, order: order)
+            case .memory: return KeyPathComparator(\ProcessRow.memory, order: order)
+            }
+        }
+    }
+
+    private var groupSort: Binding<[KeyPathComparator<GroupRow>]> {
+        state.tableSort([.name: \GroupRow.name, .pid: \GroupRow.pid, .cpu: \GroupRow.cpu, .memory: \GroupRow.memory]) { key, order in
+            switch key {
+            case .name: return KeyPathComparator(\GroupRow.name, order: order)
+            case .pid: return KeyPathComparator(\GroupRow.pid, order: order)
+            case .cpu: return KeyPathComparator(\GroupRow.cpu, order: order)
+            case .memory: return KeyPathComparator(\GroupRow.memory, order: order)
+            }
+        }
+    }
+
     var body: some View {
         let _ = RenderLog.hit("ProcessList")
         VStack(spacing: 0) {
-            if state.groupByApp { groupedTable } else { flatTable }
+            Group { if state.groupByApp { groupedTable } else { flatTable } }
+                .onHover { inside in if state.pointerInList != inside { state.pointerInList = inside } }
             Divider()
             HStack(spacing: 6) {
                 if state.groupByApp {
@@ -188,6 +219,7 @@ struct ProcessListView: View {
                         .tip("Settings › General › Privileged helper")
                 }
                 Spacer()
+                SortStatus()
             }
             .font(.system(size: 11)).foregroundStyle(.secondary)
             .padding(.horizontal, 10).padding(.vertical, 6)
@@ -195,10 +227,8 @@ struct ProcessListView: View {
     }
 
     private var groupedTable: some View {
-        // Apps in one fixed order (busiest first, by the group's total CPU): a column sort
-        // would split an app from its helpers.
-        Table(list.groups, selection: $state.selection) {
-            TableColumn("App / process") { g in
+        Table(list.groups, selection: $state.selection, sortOrder: groupSort) {
+            TableColumn("App / process", value: \.name) { g in
                 HStack(spacing: 2) {
                     if g.isMember {
                         Text(g.isLastMember ? "└" : "├").font(.system(size: 11, design: .monospaced))
@@ -216,16 +246,16 @@ struct ProcessListView: View {
                     cell(g.row, members: g.memberCount)
                 }
             }
-            TableColumn("PID") { g in
+            TableColumn("PID", value: \.pid) { g in
                 Text(g.id > 0 ? String(g.id) : "").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
             }
             .width(44)
-            TableColumn("CPU %") { g in
+            TableColumn("CPU %", value: \.cpu) { g in
                 Text(Format.percent(g.row.snapshot.cpuPercent)).font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .trailing)
             }
             .width(46)
-            TableColumn("Mem") { g in
+            TableColumn("Mem", value: \.memory) { g in
                 Text(g.row.memoryText).font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -235,7 +265,7 @@ struct ProcessListView: View {
     }
 
     private var flatTable: some View {
-            Table(list.rows, selection: $state.selection, sortOrder: $state.sortOrder) {
+            Table(list.rows, selection: $state.selection, sortOrder: rowSort) {
                 TableColumn("Process", value: \.name) { row in cell(row) }
                 TableColumn("PID", value: \.pid) { row in
                     Text(String(row.pid)).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
@@ -340,5 +370,49 @@ private struct FixedRowHeight: NSViewRepresentable {
             for sub in view.subviews { if let t = firstTable(in: sub) { return t } }
             return nil
         }
+    }
+}
+
+/// Sort choices, shared by the toolbar and the View menu. A second pick of the current
+/// sort flips its direction, like a column header.
+struct SortMenuItems: View {
+    @EnvironmentObject var state: AppState
+
+    var body: some View {
+        ForEach(ListSort.allCases) { key in
+            Toggle(key.rawValue, isOn: Binding(get: { state.listSort == key }, set: { _ in state.sort(by: key) }))
+                .keyboardShortcut(KeyEquivalent(key.shortcut), modifiers: [.command, .option])
+        }
+        Divider()
+        Toggle("Ascending", isOn: Binding(get: { state.sortAscending }, set: { state.sort(by: state.listSort, ascending: $0) }))
+        Divider()
+        Toggle("Keep Rows in Place", isOn: $state.keepRowsInPlace).keyboardShortcut("l", modifiers: [.command, .option])
+        Toggle("Hold Rows While the Pointer Is Over the List", isOn: $state.holdWhilePointing)
+    }
+}
+
+struct SortMenu: View {
+    @EnvironmentObject var state: AppState
+    var body: some View {
+        Menu { SortMenuItems() } label: { Label("Sort", systemImage: "arrow.up.arrow.down") }
+            .tip("Sort by name, PID, CPU or memory (⌥⌘1 to ⌥⌘4; again to flip). Column headers sort too. Name and PID orders don't move as values change.")
+    }
+}
+
+/// "Name ↑" in the list's footer, plus why rows aren't moving when they're held.
+struct SortStatus: View {
+    @EnvironmentObject var state: AppState
+    var body: some View {
+        HStack(spacing: 4) {
+            if state.keepRowsInPlace {
+                Button { state.keepRowsInPlace = false } label: { Label("Held", systemImage: "pin.fill") }
+                    .buttonStyle(.link)
+                    .tip("Rows are held in place. Click to sort them again.")
+            } else if state.holdWhilePointing && state.pointerInList && (state.listSort == .cpu || state.listSort == .memory) {
+                Image(systemName: "hand.point.up.left").tip("Rows hold still while the pointer is over the list, so they don't move under a click")
+            }
+            Text("\(state.listSort.rawValue) \(state.sortAscending ? "↑" : "↓")").monospacedDigit()
+        }
+        .lineLimit(1).fixedSize()
     }
 }
