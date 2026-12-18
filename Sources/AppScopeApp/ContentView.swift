@@ -38,6 +38,11 @@ struct ContentView: View {
                                         : "My Processes: show only processes you own, hiding system and other users' processes. ⌥⌘M")
             }
             ToolbarItem {
+                Toggle(isOn: $state.groupByApp) { Label("Group by App", systemImage: state.groupByApp ? "square.stack.3d.up.fill" : "square.stack.3d.up") }
+                    .tip(state.groupByApp ? "Grouped by app: each app is one row (marked APP), its helpers under it with what each one does. Click for one row per process. ⌥⌘G"
+                                          : "Group by App: one row per app with its helpers under it, labelled by role (renderer, GPU, network, XPC service…), and the app's totals. ⌥⌘G")
+            }
+            ToolbarItem {
                 Button { state.refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                     .tip("Refresh the process list now. It also refreshes every 2 seconds. ⌘R")
             }
@@ -154,15 +159,84 @@ struct ProcessListView: View {
         return parts.joined(separator: "\n")
     }
 
+    private func cell(_ row: ProcessRow, members: Int = 0) -> some View {
+        var tip = rowTip(row)
+        if let r = row.role { tip = "\(r.rawValue): \(r.meaning)\n" + tip }
+        if row.isAppRoot { tip = "The app itself, with \(members) more processes: Export Configuration works on this one.\n" + tip }
+        // Equatable on what it shows, so a CPU or memory change in the same row
+        // doesn't redraw the name and dismiss its tooltip.
+        return ProcessNameCell(snapshot: row.snapshot, health: state.health[row.pid], tip: tip,
+                               role: row.role, isAppRoot: row.isAppRoot, members: members).equatable()
+    }
+
     var body: some View {
         let _ = RenderLog.hit("ProcessList")
         VStack(spacing: 0) {
-            Table(list.rows, selection: $state.selection, sortOrder: $state.sortOrder) {
-                TableColumn("Process", value: \.name) { row in
-                    // Equatable on what it shows, so a CPU or memory change in the same row
-                    // doesn't redraw the name and dismiss its tooltip.
-                    ProcessNameCell(snapshot: row.snapshot, health: state.health[row.pid], tip: rowTip(row)).equatable()
+            if state.groupByApp { groupedTable } else { flatTable }
+            Divider()
+            HStack(spacing: 6) {
+                if state.groupByApp {
+                    Text("\(list.groups.filter { !$0.isMember }.count) apps and programs · \(list.rows.count) of \(list.totalCount) processes")
+                } else {
+                    Text("\(list.rows.count) of \(list.totalCount) processes")
                 }
+                if list.restrictedCount > 0 {
+                    Text("· \(list.restrictedCount) need the privileged helper for CPU/memory")
+                        .tip("macOS shows CPU, memory, and open files for other users' and system processes only to root. Their paths are still shown.")
+                    Button("Turn On…") { openAppSettings() }
+                        .buttonStyle(.link)
+                        .tip("Settings › General › Privileged helper")
+                }
+                Spacer()
+            }
+            .font(.system(size: 11)).foregroundStyle(.secondary)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+        }
+    }
+
+    private var groupedTable: some View {
+        // Apps in one fixed order (busiest first, by the group's total CPU): a column sort
+        // would split an app from its helpers.
+        Table(list.groups, selection: $state.selection) {
+            TableColumn("App / process") { g in
+                HStack(spacing: 2) {
+                    if g.isMember {
+                        Text(g.isLastMember ? "└" : "├").font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.tertiary).frame(width: 14, alignment: .trailing)
+                    } else if g.memberCount > 0 {
+                        Button { state.toggleExpanded(g.groupKey) } label: {
+                            Image(systemName: g.isExpanded ? "chevron.down" : "chevron.right")
+                                .font(.system(size: 9, weight: .semibold)).frame(width: 12)
+                        }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                        .tip(g.isExpanded ? "Hide this app's processes" : "Show the \(g.memberCount) processes that belong to this app and what each one does")
+                    } else {
+                        Color.clear.frame(width: 12)
+                    }
+                    cell(g.row, members: g.memberCount)
+                }
+            }
+            TableColumn("PID") { g in
+                Text(g.id > 0 ? String(g.id) : "").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
+            }
+            .width(44)
+            TableColumn("CPU %") { g in
+                Text(Format.percent(g.row.snapshot.cpuPercent)).font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .width(46)
+            TableColumn("Mem") { g in
+                Text(g.row.memoryText).font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .width(48)
+        }
+        .background(FixedRowHeight(rowCount: list.groups.count))
+    }
+
+    private var flatTable: some View {
+            Table(list.rows, selection: $state.selection, sortOrder: $state.sortOrder) {
+                TableColumn("Process", value: \.name) { row in cell(row) }
                 TableColumn("PID", value: \.pid) { row in
                     Text(String(row.pid)).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
                 }
@@ -179,21 +253,6 @@ struct ProcessListView: View {
                 .width(54)
             }
             .background(FixedRowHeight(rowCount: list.rows.count))
-            Divider()
-            HStack(spacing: 6) {
-                Text("\(list.rows.count) of \(list.totalCount) processes")
-                if list.restrictedCount > 0 {
-                    Text("· \(list.restrictedCount) need the privileged helper for CPU/memory")
-                        .tip("macOS shows CPU, memory, and open files for other users' and system processes only to root. Their paths are still shown.")
-                    Button("Turn On…") { openAppSettings() }
-                        .buttonStyle(.link)
-                        .tip("Settings › General › Privileged helper")
-                }
-                Spacer()
-            }
-            .font(.system(size: 11)).foregroundStyle(.secondary)
-            .padding(.horizontal, 10).padding(.vertical, 6)
-        }
     }
 }
 
@@ -201,17 +260,34 @@ struct ProcessNameCell: View, Equatable {
     let snapshot: ProcessSnapshot
     let health: CheckResult.Status?
     let tip: String
+    var role: Role?
+    var isAppRoot = false
+    /// Helpers under this row when the list is grouped by app.
+    var members = 0
 
     static func == (a: Self, b: Self) -> Bool {
         a.tip == b.tip && a.health == b.health && a.snapshot.name == b.snapshot.name
             && a.snapshot.isTranslated == b.snapshot.isTranslated && a.snapshot.bundle?.path == b.snapshot.bundle?.path
+            && a.role == b.role && a.isAppRoot == b.isAppRoot && a.members == b.members
     }
 
     var body: some View {
         HStack(spacing: 7) {
             StatusDot(status: health)
             Image(nsImage: Icons.icon(for: snapshot)).resizable().frame(width: 16, height: 16)
-            Text(snapshot.name).lineLimit(1)
+            // The name wins the narrow sidebar's width; the role tag gives way first.
+            if let role, role != .child, role != .instance {
+                // Helpers of one app share a name ("Claude Helper"); the role is what tells them apart.
+                Text(role.rawValue).lineLimit(1).layoutPriority(1)
+                Text(snapshot.name).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+            } else {
+                Text(snapshot.name).lineLimit(1).fontWeight(isAppRoot ? .semibold : .regular).layoutPriority(1)
+                if let role { Text(role.rawValue).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            if isAppRoot {
+                Image(systemName: "checkmark.seal.fill").font(.system(size: 11)).foregroundStyle(Color.accentColor)
+                    .fixedSize()
+            }
             if snapshot.isTranslated { Text("Rosetta").font(.system(size: 9)).foregroundStyle(.secondary) }
         }
         // Only visible rows exist (the table reuses them), so a hover view per row is cheap.

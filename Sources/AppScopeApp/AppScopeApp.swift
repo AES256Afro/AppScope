@@ -42,6 +42,7 @@ struct AppScopeApp: App {
                 Divider()
                 Button("Refresh Process List") { state.refresh() }.keyboardShortcut("r", modifiers: .command)
                 Toggle("Only My Processes", isOn: $state.onlyMine).keyboardShortcut("m", modifiers: [.command, .option])
+                Toggle("Group by App", isOn: $state.groupByApp).keyboardShortcut("g", modifiers: [.command, .option])
             }
         }
 

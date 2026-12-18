@@ -13,11 +13,17 @@ struct ProcessRow: Identifiable, Hashable {
     /// reshuffled hundreds of idle "0.0" rows on every refresh.
     let cpu: Double
     let memoryText: String
+    /// What this process is for inside its app (nil for an app's own process or a lone process).
+    let role: Role?
+    /// The app's own process with helpers running: the one Export Configuration works on.
+    let isAppRoot: Bool
 
-    init(_ snapshot: ProcessSnapshot) {
+    init(_ snapshot: ProcessSnapshot, role: Role? = nil, isAppRoot: Bool = false) {
         self.snapshot = snapshot
         cpu = snapshot.cpuPercent.map { ($0 * 10).rounded() / 10 } ?? -1
         memoryText = Format.bytes(snapshot.memoryBytes)
+        self.role = role
+        self.isAppRoot = isAppRoot
     }
 
     var id: Int32 { snapshot.pid }
@@ -32,9 +38,28 @@ struct ProcessRow: Identifiable, Hashable {
             && a.snapshot.bundle?.path == b.snapshot.bundle?.path
             && a.snapshot.isRestricted == b.snapshot.isRestricted
             && a.snapshot.isTranslated == b.snapshot.isTranslated
+            && a.role == b.role && a.isAppRoot == b.isAppRoot
     }
 
     func hash(into hasher: inout Hasher) { hasher.combine(pid) }
+}
+
+/// A row of the list grouped by app: an app (or lone process), or one of an app's processes
+/// shown under it. Flat rather than an outline Table, which needs macOS 14 for selection.
+struct GroupRow: Identifiable, Hashable {
+    /// The process's PID; for an app whose own process isn't running, a negative number
+    /// that selects nothing.
+    let id: Int32
+    let row: ProcessRow
+    /// AppGroup.key, for expanding and collapsing.
+    let groupKey: String
+    /// Processes under this app row (0 on member rows).
+    let memberCount: Int
+    let isMember: Bool
+    let isLastMember: Bool
+    let isExpanded: Bool
+    /// The whole group's CPU, for ordering apps.
+    let cpu: Double
 }
 
 /// The list's data, published apart from `AppState` so the 2-second refresh re-renders only
@@ -44,6 +69,7 @@ final class ProcessListModel: ObservableObject {
     @Published fileprivate(set) var rows: [ProcessRow] = []
     @Published fileprivate(set) var totalCount = 0
     @Published fileprivate(set) var restrictedCount = 0
+    @Published fileprivate(set) var groups: [GroupRow] = []
 }
 
 @MainActor
@@ -53,6 +79,12 @@ final class AppState: ObservableObject {
     @Published var filter = UserDefaults.standard.string(forKey: "AppScopeFilter") ?? ""
     @Published var onlyMine = false
     @Published var sortOrder = [KeyPathComparator(\ProcessRow.cpu, order: .reverse)]
+    /// Diagnostics: `-AppScopeGroupByApp YES` starts grouped.
+    @Published var groupByApp = UserDefaults.standard.bool(forKey: "AppScopeGroupByApp")
+    /// Apps open in the grouped list, by AppGroup.key. All open while the filter has text.
+    private var expandedApps: Set<String> = []
+    /// The group each running process belongs to, by PID (root and members).
+    @Published private(set) var groupOf: [Int32: AppGroup] = [:]
     @Published var selection: Int32?
     @Published private(set) var detail: DetailModel?
     @Published var toast: Toast?
@@ -68,6 +100,8 @@ final class AppState: ObservableObject {
     private let queue = DispatchQueue(label: "appscope.sampler")
     private var timer: Timer?
     private var all: [ProcessSnapshot] = []
+    private var groups: [AppGroup] = []
+    private let grouper = Grouper()
     private var cancellables: Set<AnyCancellable> = []
 
     init() {
@@ -83,6 +117,13 @@ final class AppState: ObservableObject {
             .dropFirst()
             .sink { [weak self] _, _, _ in Task { @MainActor in self?.applyFilter() } }
             .store(in: &cancellables)
+        $groupByApp
+            .dropFirst()
+            .sink { [weak self] on in
+                UserDefaults.standard.set(on, forKey: "AppScopeGroupByApp")
+                Task { @MainActor in self?.applyFilter() }
+            }
+            .store(in: &cancellables)
         // Arrowing down the list would otherwise start a profile and a `log show` per row passed.
         $selection
             .removeDuplicates()
@@ -92,11 +133,16 @@ final class AppState: ObservableObject {
     }
 
     func refresh() {
-        queue.async { [weak self, sampler] in
+        queue.async { [weak self, sampler, grouper] in
             let snaps = sampler.sample()
+            let groups = grouper.groups(snaps)
             Task { @MainActor in
                 guard let self else { return }
                 self.all = snaps
+                self.groups = groups
+                var byPID: [Int32: AppGroup] = [:]
+                for g in groups where !g.members.isEmpty { for p in g.all { byPID[p.pid] = g } }
+                if byPID != self.groupOf { self.groupOf = byPID }
                 // Assign only on change: each @Published write re-renders the list.
                 if self.list.totalCount != snaps.count { self.list.totalCount = snaps.count }
                 let restricted = snaps.filter(\.isRestricted).count
@@ -114,12 +160,62 @@ final class AppState: ObservableObject {
 
     private func applyFilter() {
         let q = ProcessQuery(text: filter.isEmpty ? nil : filter, user: onlyMine ? NSUserName() : nil)
+        func row(_ s: ProcessSnapshot) -> ProcessRow {
+            guard let g = groupOf[s.pid] else { return ProcessRow(s) }
+            if s.pid == g.root?.pid { return ProcessRow(s, isAppRoot: true) }
+            return ProcessRow(s, role: g.members.first { $0.process.pid == s.pid }?.role)
+        }
         // In PID order first: the sort is stable, so rows that show the same value (hundreds at
         // 0.0 % CPU) keep their places between refreshes instead of reshuffling the table.
-        let new = all.filter(q.matches).sorted { $0.pid < $1.pid }.map(ProcessRow.init)
+        let new = all.filter(q.matches).sorted { $0.pid < $1.pid }.map(row)
             .sorted(by: Self.areInIncreasingOrder(sortOrder))
         if new != list.rows { list.rows = new }
+        guard groupByApp else { if !list.groups.isEmpty { list.groups = [] }; return }
+
+        // A group is shown whole when any of its processes matches, so a filter for "Claude"
+        // also shows the helpers that don't have "Claude" in their names.
+        var heads: [(GroupRow, AppGroup)] = []
+        var synthetic: Int32 = -1
+        for g in groups where g.all.contains(where: q.matches) {
+            let cpu = (g.cpuPercent.map { ($0 * 10).rounded() / 10 }) ?? -1
+            let open = expandedApps.contains(g.key) || !filter.isEmpty
+            let head: ProcessRow
+            let id: Int32
+            if let r = g.root {
+                var s = r
+                s.cpuPercent = g.cpuPercent
+                if !g.members.isEmpty { s.footprintBytes = g.memoryBytes; s.residentBytes = nil }
+                head = ProcessRow(s, isAppRoot: !g.members.isEmpty)
+                id = r.pid
+            } else {
+                head = ProcessRow(ProcessSnapshot(pid: synthetic, ppid: 0, uid: 0, user: "", name: g.name, executablePath: g.key,
+                                                  cpuPercent: g.cpuPercent, footprintBytes: g.memoryBytes))
+                id = synthetic
+                synthetic -= 1
+            }
+            heads.append((GroupRow(id: id, row: head, groupKey: g.key, memberCount: g.members.count, isMember: false,
+                                   isLastMember: false, isExpanded: open, cpu: cpu), g))
+        }
+        // Busiest first; PID breaks ties so idle apps keep their places between refreshes.
+        heads.sort { a, b in a.0.cpu != b.0.cpu ? a.0.cpu > b.0.cpu : a.0.id < b.0.id }
+        var out: [GroupRow] = []
+        for (head, g) in heads {
+            out.append(head)
+            guard head.isExpanded else { continue }
+            for (i, m) in g.members.enumerated() {
+                let r = ProcessRow(m.process, role: m.role)
+                out.append(GroupRow(id: m.process.pid, row: r, groupKey: g.key, memberCount: 0, isMember: true,
+                                    isLastMember: i == g.members.count - 1, isExpanded: false, cpu: r.cpu))
+            }
+        }
+        if out != list.groups { list.groups = out }
     }
+
+    func toggleExpanded(_ key: String) {
+        if expandedApps.contains(key) { expandedApps.remove(key) } else { expandedApps.insert(key) }
+        applyFilter()
+    }
+
 
     /// `sortOrder` as a plain comparison, with direct reads for the numeric columns:
     /// `sorted(using:)` goes through key paths, which was the list's biggest cost per refresh.
@@ -240,5 +336,22 @@ extension AppState {
         panel.prompt = "Inspect"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         installRequest = InstallRequest(path: url.path)
+    }
+}
+
+/// Groups processes by app on the sampler queue (and only there), reading each helper's argv
+/// once: a helper's role doesn't change while it runs, and reading argv costs a 1 MB buffer.
+private final class Grouper: @unchecked Sendable {
+    private var args: [Int32: [String]?] = [:]
+
+    func groups(_ snaps: [ProcessSnapshot]) -> [AppGroup] {
+        let live = Set(snaps.map(\.pid))
+        args = args.filter { live.contains($0.key) }
+        return AppGroups.group(snaps) { [self] pid in
+            if let cached = args[pid] { return cached }
+            let a = AppGroups.processArguments(pid)
+            args[pid] = .some(a)
+            return a
+        }
     }
 }

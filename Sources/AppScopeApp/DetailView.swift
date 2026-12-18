@@ -3,7 +3,7 @@ import SwiftUI
 
 enum DetailTab: String, CaseIterable, Identifiable {
     case overview = "Overview", output = "Output", dependencies = "Dependencies"
-    case files = "Logs & Files", network = "Network", health = "Health"
+    case files = "Logs & Files", network = "Network", health = "Health", processes = "Processes"
     var id: String { rawValue }
 
     var tip: String {
@@ -14,6 +14,7 @@ enum DetailTab: String, CaseIterable, Identifiable {
         case .files: return "Where its logs, settings, data, launchd job, and crash reports are on disk"
         case .network: return "Ports it listens on and connections it has open"
         case .health: return "Pass/warn/fail checks: built-in ones (signature, notarization, libraries, launchd, crashes) plus this app's check profile (version, ports, team ID…)"
+        case .processes: return "Every process this app runs, how they connect, and what each one does. Shows which one is the app itself."
         }
     }
 }
@@ -41,6 +42,7 @@ struct DetailView: View {
                 case .files: FilesPane(model: model)
                 case .network: NetworkPane(model: model)
                 case .health: HealthPane(model: model)
+                case .processes: AppProcessesPane(pid: model.pid)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

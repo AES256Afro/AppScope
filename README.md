@@ -27,7 +27,7 @@ make app        # builds build/AppScope.app (ad-hoc signed; Developer ID signing
 make run-app    # builds and opens it
 ```
 
-The window follows [ui-mockup.html](ui-mockup.html): a brand bar, a live process list (filter, sort by any column, "My Processes", a health dot for every process you've inspected), and for the selected process:
+The window follows [ui-mockup.html](ui-mockup.html): a brand bar, a live process list (filter, sort by any column, "My Processes", a health dot for every process you've inspected, and Group by App, ⌥⌘G, which puts each app's helpers under one row marked as the app, each labelled by role: renderer, GPU, network, XPC service, login item, child process), and for the selected process:
 
 | Tab | What it shows |
 |---|---|
@@ -37,6 +37,7 @@ The window follows [ui-mockup.html](ui-mockup.html): a brand bar, a live process
 | Logs & Files | Log files, folders, preferences, containers, launchd plist, crash reports, with Open and Show in Finder |
 | Network | Listening ports and connections |
 | Health | Built-in checks (signature, notarization, hardened runtime, running copy, libraries, location/translocation, Rosetta, launchd job, recent crashes), then the app's **check profile** results; **Create Profile from This Process** when it has none, **Edit**, **Re-run** |
+| Processes | Every process the app runs and how they connect: the app's own process on top, its helpers by role under it with CPU and memory per role, and a list of each one with what it does and what started it. On a helper it says which process is the app (the one Export Configuration works on) and selects it |
 
 **Snapshot** (⌘S) saves the selected process; **Snapshot Frontmost App** (⇧⌘S) counts down 3 seconds so you can switch to the app you want. Both write the same evidence folder and zip as `appscope snapshot`. **Export Configuration…** (⇧⌘E, on Overview) exports the selected app's setup for Jamf or Intune; **Install & Monitor…** (⌥⌘I) installs a .pkg/.dmg/.zip while recording every change; **Watch for Installs** (⌥⌘W) reports installs AppScope didn't start. **Run All Checks** (⇧⌘K) runs every check profile, like `appscope check`, and exports the results as JUnit XML, JSON or text. **Settings** (⌘,) has three tabs: **General** (captures and checks folders), **Branding** (name, owner, label, brand and accent colors, logo, with a live preview) and **Appearance** (System, Light or Dark). The same settings are available as `appscope config` keys and through MDM; see [branding/BRANDING.md](branding/BRANDING.md#changing-the-branding). The app isn't sandboxed: it needs to read other processes and run `lsof`, `log`, `pkgutil` and `launchctl`.
 
@@ -58,6 +59,7 @@ appscope list -n 20 --sort mem      # top 20 by memory
 appscope list -f zoom               # match name, path, bundle ID, user, or exact PID
 appscope list --mine --tree         # your processes as a parent/child tree
 appscope list -t -f "Claude Helper" # tree of matches plus the processes that launched them
+appscope list --by-app -f Slack     # one row per app, its helpers under it with their roles
 appscope list --watch --every 1     # live refresh, like top
 appscope list --json > procs.json   # every field, for scripts
 sudo appscope list                  # CPU/memory for root and system processes too
