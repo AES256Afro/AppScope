@@ -8,8 +8,9 @@ struct ExportConfigCommand {
 
     Export an app's current setup so other Macs can get the same one: its preferences as a
     .plist and a .mobileconfig (plus privacy, background-item, system-extension, and
-    notification payloads), a script for config files a profile can't set, and a check
-    profile. Upload the .mobileconfig to Jamf or Intune.
+    notification payloads), a script for the settings a profile can't set, an installer
+    package (--pkg), check scripts for Jamf and Intune, and guide.html, which explains each
+    file and how to use it.
 
     By default everything goes to <captures>/<app>/Deploy/<date_time>/.
 
@@ -24,6 +25,14 @@ struct ExportConfigCommand {
           --add <keys>           Also export these keys (e.g. ones classed as per-Mac state)
           --skip <keys>          Leave these keys out
           --include-secrets      Include values that look like tokens or passwords (off by default)
+          --add-file <names>     Also deploy these config files (file names or paths, comma-separated)
+          --skip-file <names>    Leave these config files out
+          --no-script-prefs      Leave preferences out of apply-settings.sh (the profile still has them)
+          --pkg                  Also build an installer package: the settings script plus a login agent
+                                 that applies it once for every user
+          --with-app             With --pkg: put this Mac's copy of the app in the package too
+          --pkg-sign <identity>  Sign the package (default: a Developer ID Installer identity, if found)
+          --unsigned-pkg         Don't sign the package even if an identity is found
           --privacy <services>   Privacy services to allow: auto (default), none, or a list such as
                                  desktop,documents,downloads,full-disk,accessibility,calendar,contacts
           --notifications        Add a payload allowing its notifications
@@ -38,10 +47,13 @@ struct ExportConfigCommand {
       appscope export-config Claude --list
       appscope export-config Claude --set-once --privacy desktop,documents,downloads
       appscope export-config --path "/Applications/Zoom.app" --mobileconfig zoom.mobileconfig
+      appscope export-config Claude --pkg --with-app
 
     NOTES:
       Configuration profiles only set preferences an app reads through macOS preferences.
-      Settings kept in JSON or other files (common for Electron apps) go in deploy-config-files.sh.
+      Settings kept in JSON or other files (common for Electron apps) go in apply-settings.sh,
+      which writes this user's home paths as each target user's home.
+      Files the app rewrites while it runs (marks, downloads, temp lists) are left out by default.
       Privacy payloads can't grant Camera or Microphone (MDM can only deny them).
     """
 
@@ -58,6 +70,9 @@ struct ExportConfigCommand {
     var skip: [String] = []
     var privacy: String = "auto"
     var noFiles = false
+    var addFiles: [String] = []
+    var skipFiles: [String] = []
+    var package: DeployPackage.Request?
     var sign: String?
     var options = DeployPlan.Options()
 
@@ -78,6 +93,13 @@ struct ExportConfigCommand {
         options.includeNotifications = args.flag("--notifications")
         options.includeBackgroundItems = !args.flag("--no-background")
         noFiles = args.flag("--no-files")
+        addFiles = keys(try args.option("--add-file")) ?? []
+        skipFiles = keys(try args.option("--skip-file")) ?? []
+        if args.flag("--no-script-prefs") { options.preferencesInScript = false }
+        let pkg = args.flag("--pkg"), withApp = args.flag("--with-app"), unsignedPkg = args.flag("--unsigned-pkg")
+        let pkgSign = try args.option("--pkg-sign")
+        if pkg { package = DeployPackage.Request(signIdentity: pkgSign, unsigned: unsignedPkg, includeApp: withApp) }
+        else if withApp || unsignedPkg || pkgSign != nil { throw UsageError("--with-app, --pkg-sign and --unsigned-pkg go with --pkg") }
         if let org = try args.option("--org") { options.organization = org }
         if let prefix = try args.option("--prefix") { options.identifierPrefix = prefix }
         sign = try args.option("--sign")
@@ -116,6 +138,15 @@ struct ExportConfigCommand {
         var plan = try DeployPlan.make(from: profile, options: options)
         try applyChoices(&plan)
         if noFiles { plan.selectedFiles = [] }
+        for name in addFiles + skipFiles {
+            guard plan.settings.files.contains(where: { matches($0.path, name) }) else {
+                throw UsageError("no config file '\(name)' (see: appscope export-config <app> --list)")
+            }
+        }
+        for f in plan.settings.files where addFiles.contains(where: { matches(f.path, $0) }) && !plan.selectedFiles.contains(f.path) {
+            plan.selectedFiles.append(f.path)
+        }
+        plan.selectedFiles.removeAll { path in skipFiles.contains { matches(path, $0) } }
 
         if list {
             if json {
@@ -149,14 +180,24 @@ struct ExportConfigCommand {
             let app = EvidenceFolder.appName(bundle: profile.bundle, processName: profile.process?.name ?? plan.appName)
             folder = try EvidenceFolder(app: "Deploy", root: CaptureRoot.resolve().url.appendingPathComponent(EvidenceFolder.safeName(app))).url
         }
-        let files = try plan.write(to: folder, profile: profile, sign: sign)
         let s = Style.terminal
+        if package != nil { FileHandle.standardError.write(Data(s.dim("Building the package\(package!.includeApp ? " with \(plan.appName) in it" : "")…\n").utf8)) }
+        let files = try plan.write(to: folder, profile: profile, sign: sign, package: package)
         print(s.bold("\(plan.appName) (\(plan.bundleID))"))
         for line in plan.summary() { print("  " + line) }
         print("\nWrote \(folder.path.abbreviatingHome)/")
         for f in files { print("  " + f.lastPathComponent) }
-        print(s.dim("\nUpload \(plan.bundleID).mobileconfig to Jamf (Configuration Profiles › Upload) or Intune (Templates › Custom). See README.txt."))
+        if let pkg = files.first(where: { $0.pathExtension == "pkg" }) {
+            if !DeployPackage.isSigned(pkg) {
+                print(s.yellow("\nThe package is unsigned: fine for Jamf and Intune's macOS app (PKG) type. To sign it, create a Developer ID Installer certificate at https://developer.apple.com/account/resources/certificates/add and export again."))
+            }
+        }
+        print(s.dim("\nOpen \(folder.appendingPathComponent(DeployPlan.FileName.guide).path.abbreviatingHome) for what each file is and how to use it with Jamf, Intune or by hand."))
         return 0
+    }
+
+    private func matches(_ path: String, _ name: String) -> Bool {
+        path == name || path == CaptureRoot.absolute(name) || (path as NSString).lastPathComponent == name || path.hasSuffix("/" + name)
     }
 
     private func applyChoices(_ plan: inout DeployPlan) throws {
@@ -204,13 +245,18 @@ struct ExportConfigCommand {
             }
         }
         if !plan.settings.files.isEmpty {
-            print("\n" + s.bold("Config files") + s.dim("  (a profile can't set these; they go in deploy-config-files.sh)"))
+            print("\n" + s.bold("Config files") + s.dim("  (a profile can't set these; they go in \(DeployPlan.FileName.script))"))
             for f in plan.settings.files {
                 let on = plan.selectedFiles.contains(f.path)
+                let secrets = f.secretKeys.count > 4 ? f.secretKeys.prefix(4).joined(separator: ", ") + " and \(f.secretKeys.count - 4) more" : f.secretKeys.joined(separator: ", ")
                 print("  \(on ? s.ok : s.dim("·")) \(f.path.abbreviatingHome)  " + s.dim("\(f.format), \(Format.bytes(UInt64(f.size)))")
-                      + (f.secretKeys.isEmpty ? "" : s.yellow("  secrets redacted: \(f.secretKeys.joined(separator: ", "))"))
-                      + (on ? "" : s.dim("  only this Mac's state")))
-                if !f.stateKeys.isEmpty, on { print(s.dim("      leaves out: " + f.stateKeys.joined(separator: ", "))) }
+                      + (f.secretKeys.isEmpty ? "" : s.yellow("  secrets left out: \(secrets)"))
+                      + (on && f.homePathCount > 0 ? s.dim("  \(f.homePathCount) home path\(f.homePathCount == 1 ? "" : "s") rewritten per user") : "")
+                      + (on ? "" : s.dim("  " + (f.skipReason ?? "not selected") + " (--add-file to include)")))
+                if !f.stateKeys.isEmpty, on {
+                    let keys = f.stateKeys.count > 6 ? f.stateKeys.prefix(6).joined(separator: ", ") + " and \(f.stateKeys.count - 6) more" : f.stateKeys.joined(separator: ", ")
+                    print(s.dim("      leaves out this Mac's: " + keys))
+                }
             }
         }
         print("\n" + s.bold("Privacy (PPPC)") + (plan.codeRequirement == nil ? s.red("  no code requirement (unsigned): skipped") : ""))

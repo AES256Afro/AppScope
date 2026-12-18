@@ -9,11 +9,16 @@ Picks up where `PLAN.md` §5 leaves off. M0 to M6 shipped in 0.1.0. Work lands a
 | M7 | Privileged helper | `appscope profile` and the app show CPU, memory, arguments, open files, sockets and launchd state for a root LaunchDaemon (for example `syslogd`) once the helper is approved; without it, output is unchanged | Built (PR #4); live test waits on approval |
 | M8 | `appscope tui` | Process list, filter, sort, and a detail pane for the selected process, in a plain ANSI renderer over SSH; quits cleanly and restores the terminal on Ctrl-C | Done (PR #3) |
 | M9 | Release | `make release-app` produces a Developer ID signed, hardened, notarized and stapled `AppScope.app` with the CLI inside, zipped for a GitHub release; a cask in `AES256Afro/homebrew-tap` installs it and the app opens | Planned |
-| E1 | Export that is safe to deploy | Exported files and plist values carry no source-user paths (rewritten to the target user's home), runtime-state files are left out by default, no host name in the output; a round trip on a second user account gives the same app setup | Planned |
-| E2 | Installer package | `export-config --pkg` writes a flat `.pkg` whose postinstall applies the config files for the console user and every later user; signed with Developer ID Installer when that certificate exists; installs with `sudo installer -pkg` and in Intune as a macOS line-of-business app | Planned |
-| E3 | How to get the app itself | The export records where the app came from (package receipt and version, Homebrew cask, App Store, download URL from the quarantine record) and writes the matching Jamf and Intune steps; optional `--include-app` puts the app in the `.pkg` after a licence warning | Planned |
-| E4 | Verify on the target | `check-profile.yaml` runs on target Macs through `appscope check --jamf-ea` (prints `<result>…</result>`) and an Intune custom attribute script; needs the AppScope CLI installed there (M9) | Planned |
-| E5 | Proven without Jamf | Documented test on a macOS VM or second account: install the profile by hand, run the `.pkg`, run `appscope check`; then once on Jamf Pro and Intune trials | Planned |
+| E1 | Export that is safe to deploy | Exported files and plist values carry no source-user paths (rewritten to the target user's home when the script runs), runtime-state files are left out by default, no host name in the output | Done (PR #6) |
+| E2 | Installer package | `export-config --pkg` writes a flat `.pkg` that installs the settings script plus a login agent, so the console user gets the setup at once and every later user at first login; signed when a Developer ID Installer identity is given or found | Done (PR #6); signing waits on the certificate |
+| E3 | How to get the app itself | The export records where the app came from and what it needs on the target (macOS version, CPU types, libraries outside the bundle, extensions, jobs) and writes the matching Jamf and Intune steps; `--with-app` puts the app in the `.pkg` | Done (PR #6) |
+| E4 | Verify on the target | Standalone Jamf extension attribute and Intune custom attribute scripts (no AppScope needed on the target) report PASS or the first failures: app present, version, team, notarization, profile installed, preference and file drift | Done (PR #6) |
+| E5 | Proven without Jamf | Documented test on a macOS VM or second account: install the profile by hand, run the `.pkg`, run the check script; then once on Jamf Pro and Intune trials | Waits on a test Mac or VM |
+| G1 | Export guide | Every export writes `guide.html`: what each file holds for this app, what it is for, what it can't do, how to use it in Jamf Pro, Intune, other MDMs and by hand, and what the app needs on the target | Done (PR #6) |
+| G2 | Hand-holding in the app | The Export Configuration sheet explains each output before you write it, offers the package, and opens the guide afterwards | Done (PR #6) |
+| G3 | How AppScope works | A one-page visual guide (`docs/guide/index.html`): what it does, the features, the workflow from inspecting to deploying to checking, what it can't do | Done (PR #6) |
+| E6 | Settings in databases | Read app settings kept in SQLite or LevelDB (common for Electron apps) and report them as "not deployable, set by hand" with the key names, so the guide lists exactly what a person must still do | Planned |
+| E7 | Compare two Macs | `appscope diff-config <export> ` on a target Mac shows each preference and file value that differs from the export, for support cases where "it works on mine" | Planned |
 | D | Demo on getnerp.com | appscope.getnerp.com shows the app's window over made-up processes, with an "All demos" link, and a card on the getnerp.com index | Planned |
 
 ## M7: privileged helper
@@ -101,16 +106,20 @@ Tried on 2026-12-18 against two installed apps (an Electron app with JSON settin
 
 The profile side is sound: it uses Apple's payload types, leaves secrets and per-Mac state out, and can be signed (`--sign`).
 
-### Gaps found
+### Gaps found, and what closed them (PR #6)
 
-1. **Source-user paths are copied to other Macs.** In the Electron app's export, 28 decoded values held this Mac's home folder path (MCP server commands, folder grants). On another Mac they point at a user that doesn't exist. Fix in E1: rewrite `$HOME` prefixes to a placeholder the script resolves per target user, and flag absolute paths outside home for review.
-2. **Runtime state goes out as config.** Files such as `last-run-marks.json`, `last-good-load.json`, `downloads-under-way/…` and temp-folder lists were selected. Key-level state filtering works; file-level does not. Fix in E1: a state-file list plus "selected only if it holds settings", with the app's Deploy view checkboxes as the override.
-3. **No package.** Intune deploys macOS apps as `.pkg` (signed) or `.dmg`; Jamf deploys `.pkg`/`.dmg`. AppScope writes a profile and a script, never a package. E2.
-4. **The app itself isn't covered.** The export moves the setup, not the app. AppScope already knows the install source (receipt, Homebrew, App Store, quarantine origin) but doesn't put it in the export. Repackaging a vendor's app can break its licence, so E3 records the source and only bundles the app when asked.
-5. **Only the logged-in user gets the files.** A user who logs in later gets nothing. E2's package should also install a small login agent (or use the Jamf login trigger) that applies the files once per user.
-6. **No proof loop on the target.** The check profile exists, but nothing runs it on target Macs or reports back to Jamf/Intune. E4.
-7. **Not yet tried in an MDM.** The payload format follows Apple's reference but has not been imported into Jamf Pro or Intune. E5.
-8. **Host name in the README** of every export. E1.
+| # | Gap | State |
+|---|---|---|
+| 1 | Source-user paths copied to other Macs (28 values in the Electron app's export) | Fixed: config files carry a placeholder the script replaces with each target user's home; preferences naming the home folder are classed as this Mac's state; comments and `deploy-plan.json` show `~`. A re-export of the same app has no home path in any file |
+| 2 | Runtime state exported as config | Fixed: files named like runtime state (marks, downloads, temp lists, registries) and files left with no settings once timestamps, account-keyed objects, IDs and temp paths are removed are off by default, with the reason shown; `--add-file` overrides. The same app now exports 2 of 17 files |
+| 3 | No package | Fixed: `--pkg` builds a product archive with the script and a login agent; `--pkg-sign` or a keychain identity signs it |
+| 4 | The app itself isn't covered | Fixed: the guide says where the app came from and how to get it there per platform, and lists what the target needs (macOS version, CPU types, outside libraries, helpers, extensions); `--with-app` packages this Mac's copy |
+| 5 | Only the logged-in user gets the files | Fixed: the package's login agent runs the script with `--once` for every user at login; the profile lists the agent as a managed login item |
+| 6 | No proof loop on the target | Fixed: Jamf extension attribute and Intune custom attribute scripts, plain bash, no AppScope needed |
+| 7 | Not yet tried in an MDM | Open (E5): needs a test Mac or VM, then Jamf Pro and Intune trials |
+| 8 | Host name in the README | Fixed |
+
+Also found and fixed while testing: long file paths were classed as secrets (so folder settings were dropped); a whole-file secret (a JSON array of tokens) could slip through `deployableContents`; MDM agents keep scripts in root-only folders, so the script now hands the user a temporary copy instead of re-running `$0`; Jamf's positional arguments were read as a user name.
 
 ### Things an export can never carry
 
@@ -123,10 +132,18 @@ The profile side is sound: it uses Apple's payload types, leaves secrets and per
 
 | Need | Why | Where |
 |---|---|---|
-| Developer ID Installer certificate | Sign the `.pkg` (Intune requires a signed package for line-of-business apps) | https://developer.apple.com/account/resources/certificates/add, choose "Developer ID Installer", then install it in the login keychain |
+| Developer ID Installer certificate | Sign the `.pkg`: optional for Jamf and Intune's macOS app (PKG) type, required for Intune's line-of-business type | https://developer.apple.com/account/resources/certificates/add, choose "Developer ID Installer", then install it in the login keychain |
 | A test target | Prove the round trip without Jamf | A second user account on this Mac, or a macOS VM in UTM (https://getutm.app/) |
 | Jamf Pro and Intune test tenants (later) | Prove the import and the scoped install | https://www.jamf.com/request-trial/ and https://www.microsoft.com/en-us/security/business/microsoft-intune |
 
 ### Order
 
-E1 first (it is a correctness fix: today's exports would write wrong paths), then E2 and E3 together (the package is where the app source and the config meet), M9 (so the CLI can be installed on targets), E4, and E5 as the acceptance test.
+E1 to E4 and G1 to G3 landed together in PR #6. Next: E5 (a round trip on a second user account or a VM, then Jamf Pro and Intune trials), M9 (signed, notarized release), then E6 (report settings kept in databases so the guide can list what a person must still set by hand) and E7 (compare a Mac against an export).
+
+### How a person tests a rollout without Jamf (E5)
+
+1. On this Mac: `appscope export-config <App> --pkg` and open `guide.html`.
+2. On the test Mac (a second account, or a VM in [UTM](https://getutm.app/)): install the app the way the guide's "Getting the app there" says, then `sudo installer -pkg <App>-settings-<export>.pkg -target /`.
+3. Log in as a user who has never opened the app: the login agent applies the setup once. `~/Library/Application Support/AppScope/Applied/` holds the marker.
+4. `sudo ./jamf-extension-attribute.sh` should print `<result>FAIL: profile … not installed</result>` until the profile is installed (by MDM, or by hand for preferences), then `PASS`.
+5. Open the app and compare its settings with the source Mac.
