@@ -20,6 +20,7 @@ COMMANDS:
   check      Run per-app check profiles (pass/warn/fail; exit 1 on failure, for CI and MDM)
   config     Show or set saved settings (captures-dir, checks-dir, branding)
   tui        Full-screen process list with profile and logs (for SSH sessions)
+  guide      Write the AppScope guide (what each export is for, how kinds of apps deploy, signing)
   version    Print the version
   help       Show help for a command
 
@@ -187,6 +188,18 @@ case "tui":
         exit(1)
     }
 
+case "guide":
+    if args.flag("-h", "--help") { print(GuideCommand.usage); exit(0) }
+    do {
+        let cmd = try GuideCommand(&args)
+        exit(try cmd.run())
+    } catch let error as UsageError {
+        fail(error.description, help: "guide")
+    } catch {
+        FileHandle.standardError.write(Data("error: \(error)\n".utf8))
+        exit(1)
+    }
+
 case "version":
     print("appscope \(AppScope.version) (\(AppScope.productName) · \(AppScope.organization))")
 
@@ -204,6 +217,7 @@ case "help":
     case "export-config": print(ExportConfigCommand.usage)
     case "config": print(ConfigCommand.usage)
     case "tui": print(TUICommand.usage)
+    case "guide": print(GuideCommand.usage)
     default: print(usage)
     }
 

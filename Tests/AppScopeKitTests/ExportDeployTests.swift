@@ -207,6 +207,21 @@ import Testing
         }
     }
 
+    @Test func exportWithoutGuide() throws {
+        let dir = try scratchDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let source = dir.appendingPathComponent("source")
+        let p = try plan(sourceHome: source)
+        let profile = try Profiler.profile(path: "/System/Applications/TextEdit.app", options: .init(cpuInterval: 0, includeOpenFiles: false))
+        let out = dir.appendingPathComponent("export")
+        let files = try p.write(to: out, profile: profile, guide: false, home: source.path).map(\.lastPathComponent)
+        #expect(!files.contains(DeployPlan.FileName.guide))
+        #expect(!FileManager.default.fileExists(atPath: out.appendingPathComponent(DeployPlan.FileName.guide).path))
+        #expect(files.contains(DeployPlan.FileName.readme))
+        let readme = try String(contentsOf: out.appendingPathComponent(DeployPlan.FileName.readme), encoding: .utf8)
+        #expect(!readme.contains("guide.html"))
+    }
+
     @Test func artifactsExplainEachFile() throws {
         let dir = try scratchDir()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -217,5 +232,30 @@ import Testing
             #expect(!a.what.isEmpty && !a.useFor.isEmpty, "\(a.file)")
         }
         #expect(ExportArtifact.limits(for: p).contains { $0.contains("Camera") })
+    }
+}
+
+@Suite struct AppGuideTests {
+    @Test func everyExportChoiceHasHelp() {
+        let ids = ExportHelp.all.map(\.id)
+        #expect(Set(ids).count == ids.count)
+        for t in ExportHelp.all {
+            #expect(!t.summary.isEmpty && !t.useFor.isEmpty && !t.choose.isEmpty, "\(t.id)")
+            // GuideWebView puts the id into a script to scroll to it.
+            #expect(t.id.allSatisfy { $0.isLetter || $0 == "-" }, "\(t.id)")
+            for l in t.links { #expect(l.url.hasPrefix("https://"), "\(l.url)") }
+        }
+    }
+
+    @Test func guideCoversChoicesKindsAndSigning() {
+        let html = AppGuide.html()
+        #expect(html.hasPrefix("<!DOCTYPE html>"))
+        for t in ExportHelp.all { #expect(html.contains("id=\"\(t.id)\""), "\(t.id)") }
+        for k in AppGuide.kinds { #expect(html.contains(ExportGuide.e(k.title)), "\(k.title)") }
+        for anchor in ["stops", "choices", "kinds", "example", "signing"] { #expect(html.contains("id=\"\(anchor)\"") && html.contains("href=\"#\(anchor)\"")) }
+        #expect(html.contains("Developer ID Installer"))
+        // Self-contained: no scripts, nothing fetched.
+        #expect(!html.contains("<script") && !html.contains("<link") && !html.contains("src=\"http"))
+        #expect(!html.contains("\u{2014}") && !html.contains("\u{2013}"))
     }
 }

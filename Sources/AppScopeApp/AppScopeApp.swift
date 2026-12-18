@@ -43,7 +43,13 @@ struct AppScopeApp: App {
                 Button("Refresh Process List") { state.refresh() }.keyboardShortcut("r", modifiers: .command)
                 Toggle("Only My Processes", isOn: $state.onlyMine).keyboardShortcut("m", modifiers: [.command, .option])
             }
+            CommandGroup(replacing: .help) { GuideMenuButton() }
         }
+
+        Window("\(AppScope.productName) Guide", id: GuideWebView.windowID) {
+            GuideWindow()
+        }
+        .defaultSize(width: 1100, height: 800)
 
         Settings {
             SettingsRoot().environmentObject(state).environmentObject(brand)
