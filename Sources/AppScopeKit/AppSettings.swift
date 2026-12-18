@@ -142,7 +142,7 @@ extension AppSettings {
     /// Whether a preference is a deployable setting, a secret, or per-Mac state.
     static func classify(key: String, value: PlistValue, home: String = AppSettings.home) -> (Kind, String?) {
         if isSecretKey(key) { return (.secret, "looks like a credential") }
-        if case .string(let s) = value, isUUID(s) { return (.state, "a unique ID") }
+        if case .string(let s) = value, isUUID(s) || isPrefixedID(s) { return (.state, "a unique ID") }
         if case .string(let s) = value, looksLikeSecretValue(s) { return (.secret, "value looks like a token or key") }
         if containsSecret(value) { return (.secret, "holds a credential further down") }
         let k = key.lowercased()
@@ -155,7 +155,7 @@ extension AppSettings {
         }
         let stateWords = ["lastcheck", "lastrun", "lastlaunch", "lastupdate", "lastopened", "lastused", "lastseen", "lastsync",
                           "timestamp", "launchcount", "firstlaunch", "firstrun", "installid", "install_id", "deviceid", "device_id",
-                          "machineid", "clientid", "userid", "user_id", "anonymousid", "telemetryid", "uuid", "cache", "frame",
+                          "machineid", "clientid", "userid", "user_id", "accountid", "account_id", "anonymousid", "telemetryid", "uuid", "cache", "frame",
                           "windowposition", "windowsize", "recent", "history", "sufeedurl", "suhasl", "sulast", "suupdategroup"]
         if stateWords.contains(where: { k.contains($0) }) { return (.state, "specific to this Mac or user") }
         switch value {
@@ -180,7 +180,12 @@ extension AppSettings {
     /// whatever sits under it belongs to one account or Mac.
     static func isIDKey(_ k: String) -> Bool {
         k.range(of: #"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"#, options: .regularExpression) != nil
-            || k.range(of: #"^(session|sess|sub|acct|user|org|device)_[A-Za-z0-9]{12,}$"#, options: .regularExpression) != nil
+            || isPrefixedID(k)
+    }
+
+    /// A whole value such as "acct_7f3a9c2e1b5d". Paths that merely contain a UUID stay settings.
+    static func isPrefixedID(_ s: String) -> Bool {
+        s.range(of: #"^(session|sess|sub|acct|user|org|device)_[A-Za-z0-9]{12,}$"#, options: .regularExpression) != nil
     }
 
     static func isTempPath(_ s: String) -> Bool {

@@ -185,7 +185,7 @@ extension ExportArtifact {
         let state = items.filter { $0.kind == .state }.count + plan.settings.files.reduce(0) { $0 + $1.stateKeys.count }
         var out = [
             "Sign-ins, tokens and licences\(secrets > 0 ? " (\(plural(secrets, "value")) here)" : ""): left out on purpose; each user signs in on their own Mac.",
-            "This Mac's own state\(state > 0 ? " (\(plural(state, "value")): window positions, timestamps, device and account IDs" : ": window positions, timestamps, IDs").",
+            "This Mac's own state\(state > 0 ? " (\(plural(state, "value")): window positions, timestamps, device and account IDs)" : ": window positions, timestamps, IDs").",
             "Settings kept in databases (SQLite, LevelDB), the keychain or the vendor's servers.",
             "Camera and Microphone access: MDM can only deny it; users approve it themselves.",
         ]

@@ -11,11 +11,10 @@ extension DeployPlan {
     /// A self-contained bash script that checks a target Mac against this export, for a Jamf
     /// extension attribute or an Intune custom attribute. It needs nothing but macOS (no AppScope
     /// on the target) and reports `PASS`, `NOT INSTALLED`, or `FAIL: ` and what differs.
-    public func checkScript(for format: CheckFormat) -> String {
+    public func checkScript(for format: CheckFormat, home: String = AppSettings.home) -> String {
         func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
         let expectedPrefs: [String: [String: Any]] = preferences().mapValues { $0.mapValues(\.jsonObject) }
         let prefsJSON = (try? JSONSerialization.data(withJSONObject: expectedPrefs, options: [.sortedKeys])) ?? Data("{}".utf8)
-        let home = AppSettings.home
         let files = settings.files.filter { selectedFiles.contains($0.path) && $0.path.hasPrefix(home + "/") }
             .map { String($0.path.dropFirst(home.count + 1)) }
         let where_ = format == .jamf

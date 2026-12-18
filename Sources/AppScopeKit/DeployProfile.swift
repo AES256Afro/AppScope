@@ -499,10 +499,11 @@ extension DeployPlan {
 
     /// Writes everything into `folder`: <id>.mobileconfig, <id>.plist, apply-settings.sh,
     /// check-profile.yaml, the Jamf and Intune check scripts, guide.html, README.txt and
-    /// deploy-plan.json; with `package`, also the .pkg. Returns the files written.
+    /// deploy-plan.json; with `package`, also the .pkg. Returns the files written. `home` is the
+    /// home folder the plan was made from (the one passed to `make`), which becomes each target user's.
     @discardableResult
     public func write(to folder: URL, profile: InstallProfile, sign identity: String? = nil,
-                      package: DeployPackage.Request? = nil) throws -> [URL] {
+                      package: DeployPackage.Request? = nil, home: String = AppSettings.home) throws -> [URL] {
         var plan = self
         if package != nil { plan.options.package = true }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -519,13 +520,13 @@ extension DeployPlan {
         var config = try plan.mobileconfig()
         if let identity { config = try Self.sign(config, identity: identity) }
         try save("\(bundleID).mobileconfig", config)
-        if let script = plan.deployScript() { try save(FileName.script, Data(script.utf8), executable: true) }
+        if let script = plan.deployScript(home: home) { try save(FileName.script, Data(script.utf8), executable: true) }
         try save(FileName.checkProfile, Data(CheckProfile.baseline(from: profile).utf8))
-        try save(FileName.jamfCheck, Data(plan.checkScript(for: .jamf).utf8), executable: true)
-        try save(FileName.intuneCheck, Data(plan.checkScript(for: .intune).utf8), executable: true)
+        try save(FileName.jamfCheck, Data(plan.checkScript(for: .jamf, home: home).utf8), executable: true)
+        try save(FileName.intuneCheck, Data(plan.checkScript(for: .intune, home: home).utf8), executable: true)
         var pkg: DeployPackage.Result?
         if let package {
-            pkg = try DeployPackage.build(plan: plan, exportFolder: folder, request: package)
+            pkg = try DeployPackage.build(plan: plan, exportFolder: folder, request: package, home: home)
             written.append(pkg!.url)
         }
         let names = written.map(\.lastPathComponent) + [FileName.guide, FileName.readme, FileName.plan]
@@ -533,7 +534,7 @@ extension DeployPlan {
         try save(FileName.readme, Data(plan.readme(files: names, signed: identity != nil, package: pkg).utf8))
         // A review file: this user's home shows as ~.
         let report = String(decoding: try LogExport.encoder(pretty: true).encode(plan.redactedForReport()), as: UTF8.self)
-        try save(FileName.plan, Data(report.replacingOccurrences(of: AppSettings.home + "/", with: "~/").utf8))
+        try save(FileName.plan, Data(report.replacingOccurrences(of: home + "/", with: "~/").utf8))
         return written
     }
 

@@ -12,6 +12,10 @@ import Testing
         #expect(kind("Scratch", .string("/var/folders/xy/T/thing")) == .state)
         #expect(kind("Day", .string("2026-12-14")) == .state)
         #expect(kind("Theme", .string("dark")) == .setting)
+        #expect(kind("accountId", .string("acct_7f3a9c2e1b5d")) == .state)
+        #expect(kind("Ref", .string("sub_1116114caaf3c86c")) == .state)
+        #expect(kind("accountName", .string("Team Handbook")) == .setting)
+        #expect(kind("workspace", .string("/Volumes/Work/0F2B5C1E-1111-2222-3333-444455556666/Site")) == .setting)
     }
 
     @Test func jsonRuntimeValuesAreState() {
@@ -186,7 +190,7 @@ import Testing
         p.appName = "Sample <App>"
         let profile = try Profiler.profile(path: "/System/Applications/TextEdit.app", options: .init(cpuInterval: 0, includeOpenFiles: false))
         let out = dir.appendingPathComponent("export")
-        let files = try p.write(to: out, profile: profile).map(\.lastPathComponent)
+        let files = try p.write(to: out, profile: profile, home: source.path).map(\.lastPathComponent)
         for name in [DeployPlan.FileName.guide, DeployPlan.FileName.readme, DeployPlan.FileName.jamfCheck, DeployPlan.FileName.intuneCheck, DeployPlan.FileName.checkProfile] {
             #expect(files.contains(name), "\(name)")
         }
@@ -196,9 +200,10 @@ import Testing
         let readme = try String(contentsOf: out.appendingPathComponent(DeployPlan.FileName.readme), encoding: .utf8)
         #expect(readme.contains("Jamf Pro:") && readme.contains("Intune:"))
         #expect(!readme.contains(Host.current().localizedName ?? "\u{0}"))
-        for name in files where name != "apply-settings.sh" {
+        for name in files {
             let text = String(decoding: (try? Data(contentsOf: out.appendingPathComponent(name))) ?? Data(), as: UTF8.self)
-            #expect(!text.contains(AppSettings.home + "/"), "\(name) names this user's home")
+            #expect(!text.contains(source.path + "/"), "\(name) names the source home")
+            if name != "apply-settings.sh" { #expect(!text.contains(AppSettings.home + "/"), "\(name) names this user's home") }
         }
     }
 

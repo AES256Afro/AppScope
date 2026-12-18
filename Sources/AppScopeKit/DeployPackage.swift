@@ -52,10 +52,10 @@ public enum DeployPackage {
         Shell.run("/usr/sbin/pkgutil", ["--check-signature", url.path], timeout: 20)?.stdout.contains("Developer ID Installer") == true
     }
 
-    public static func build(plan: DeployPlan, exportFolder: URL, request: Request) throws -> Result {
+    public static func build(plan: DeployPlan, exportFolder: URL, request: Request, home: String = AppSettings.home) throws -> Result {
         var plan = plan
         plan.options.package = true
-        guard let script = plan.deployScript() else { throw Failure.noScript }
+        guard let script = plan.deployScript(home: home) else { throw Failure.noScript }
         let fm = FileManager.default
         let work = fm.temporaryDirectory.appendingPathComponent("appscope-pkg-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: work) }
@@ -70,7 +70,7 @@ public enum DeployPackage {
         }
         let scriptPath = plan.packageFolder + "/" + DeployPlan.FileName.script
         try put(script, folder.appendingPathComponent(DeployPlan.FileName.script), mode: 0o755)
-        try put(plan.checkScript(for: .jamf), folder.appendingPathComponent(DeployPlan.FileName.jamfCheck), mode: 0o755)
+        try put(plan.checkScript(for: .jamf, home: home), folder.appendingPathComponent(DeployPlan.FileName.jamfCheck), mode: 0o755)
         try put(uninstallScript(plan: plan, includesApp: request.includeApp), folder.appendingPathComponent("uninstall.sh"), mode: 0o755)
         let agent: [String: Any] = [
             "Label": plan.agentLabel,
