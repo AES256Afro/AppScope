@@ -97,9 +97,13 @@ public enum Profiler {
         let home = LibProc.homeDirectory(uid: uid)
         let appPath = bundle.map { InstallSource.outermostApp(containing: $0.path) }
 
-        let arguments = pid.flatMap(LibProc.arguments(pid:))
-        let cwd = pid.flatMap(LibProc.workingDirectory(pid:))
-        if pid != nil, arguments == nil { notes.append("Arguments and working directory need sudo for processes owned by other users.") }
+        var arguments = pid.flatMap(LibProc.arguments(pid:))
+        var cwd = pid.flatMap(LibProc.workingDirectory(pid:))
+        if let pid, arguments == nil, let d = PrivilegedHelper.shared.processDetails(pid: pid) {
+            arguments = d.arguments
+            cwd = cwd ?? d.workingDirectory
+        }
+        if pid != nil, arguments == nil { notes.append("Arguments and working directory aren't visible for another user's process: \(HelperIdentity.hint).") }
 
         let install = InstallSource.detect(executable: executable, bundle: bundle, user: user)
 
@@ -123,7 +127,7 @@ public enum Profiler {
                 files = listed.files
                 sockets = listed.sockets
             } else {
-                notes.append("Open files and network sockets aren't visible for this process; try sudo.")
+                notes.append("Open files and network sockets aren't visible for this process: \(HelperIdentity.hint).")
             }
         }
 

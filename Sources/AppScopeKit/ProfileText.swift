@@ -199,7 +199,7 @@ public struct ProfileRenderer {
             if job.isThisProcess == true { s += style.dim(" (this process)") }
             if job.isThisProcess == false, profile.process != nil { s += "  " + style.yellow("(a different PID from this process)") }
             row("State", s)
-        default: row("State", style.dim("unknown (launchctl print may need sudo for system jobs)"))
+        default: row("State", style.dim("unknown: \(HelperIdentity.hint)"))
         }
         let flags = [job.runAtLoad == true ? "RunAtLoad" : nil, job.keepAlive == true ? "KeepAlive" : nil].compactMap { $0 }
         if !flags.isEmpty { row("Options", flags.joined(separator: ", ")) }
@@ -212,7 +212,7 @@ public struct ProfileRenderer {
         let helperCount = profile.helperPIDs?.count ?? 0
         guard let sockets = profile.network else {
             section("NETWORK")
-            row("", style.dim("Not visible (run with sudo, or drop --no-files)"))
+            row("", style.dim("Not visible (\(HelperIdentity.hint); or drop --no-files)"))
             helperLines(helpers, helperCount: helperCount, limit: 15)
             return
         }

@@ -4,7 +4,7 @@
 
 **AES256Afro** · Process inspector for macOS platform engineers. See [PLAN.md](PLAN.md) for the full design and milestones, and [ui-mockup.html](ui-mockup.html) for the planned app UI.
 
-**Status:** M0–M6 and M8 done. The `appscope` command (`list`, `profile`, `logs`, `bundle`, `snapshot`, `run`, `check`, `export-config`, `install`, `watch`, `config`, `tui`) and the AppScope app work; the privileged helper and release packaging are next (`docs/ROADMAP.md`).
+**Status:** M0–M8 done (M7, the privileged helper, needs a signed build; see below). The `appscope` command (`list`, `profile`, `logs`, `bundle`, `snapshot`, `run`, `check`, `export-config`, `install`, `watch`, `config`, `tui`) and the AppScope app work; the privileged helper and release packaging are next (`docs/ROADMAP.md`).
 
 ## Screenshots
 
@@ -71,6 +71,12 @@ sudo appscope list                  # CPU/memory for root and system processes t
 | NAME | `[Rosetta]` marks Intel binaries running under translation |
 
 `-` means macOS denied that detail. Without `sudo`, root and system processes show their path and owner but not CPU or memory.
+
+## Privileged helper
+
+Root daemons and other users' processes show no CPU, memory, arguments, open files or sockets to a normal user. A Developer ID signed AppScope.app carries a small launchd daemon, `appscope-helper`, that reads those as root. Turn it on in AppScope › Settings › General › Privileged helper, then approve AppScope under "Allow in the Background" in System Settings › General › Login Items & Extensions (the button opens it). The `appscope` command inside the app (`AppScope.app/Contents/Helpers/appscope`) uses it too.
+
+The helper answers only code signed by the same team as AppScope.app, returns task counters, arguments and working directory, `lsof` for given PIDs and `launchctl print system/<label>`, and nothing else: no environment, no other commands. It exits after two idle minutes; launchd starts it again on the next request. Build a signed copy with `make app SIGN_IDENTITY="Developer ID Application: <name> (<team>)"`; an ad-hoc build shows the helper as not available.
 
 ## `appscope tui`
 
@@ -305,6 +311,8 @@ Sources/AppScopeKit/   shared core (CLI and app)
   HealthChecks.swift    built-in pass/warn/fail checks
   ProfileText.swift     text rendering of a profile; Style.swift: ANSI styling
   TUI.swift             `appscope tui` keys, state and screen drawing (the CLI owns the terminal)
+  PrivilegedHelper.swift  XPC interface, the helper's service, and the client the rest of the library falls back to
+Sources/appscope-helper/  the launchd daemon (root) that exports HelperService
 Sources/appscope/      CLI (dependency-free argument parsing)
 Sources/AppScopeApp/   SwiftUI app (packaged by `make app` with Packaging/Info.plist)
 Tests/AppScopeKitTests Swift Testing suite

@@ -47,7 +47,7 @@ Try the CLI:
 | Milestone | State |
 |---|---|
 | M0–M6: scaffolding, process list, install profile, logs, capture/export, GUI app, health checks | **Done**; also `export-config`, `install`, `watch`, `config` |
-| M7: privileged helper (`SMAppService` + XPC) for root processes | Not started |
+| M7: privileged helper (`SMAppService` + XPC) for root processes | **Built** (`AppScopeKit/PrivilegedHelper.swift`, `Sources/appscope-helper`, Settings › General); needs a Developer ID build (`make app SIGN_IDENTITY=...`) and one approval in Login Items |
 | M8: `appscope tui` | **Done** (state and drawing in `AppScopeKit/TUI.swift`, terminal handling in `appscope/TUICommand.swift`) |
 | M9: release (Developer ID signing, notarized `.pkg`, Homebrew tap, MDM guide) | Not started |
 
@@ -55,7 +55,7 @@ The plan from here, with done-when criteria per milestone, is `docs/ROADMAP.md`.
 
 Verified for this package: `make test` (108 tests in 32 suites, all passing) and `make app` both succeed on macOS 26 with the rebranded sources and regenerated artwork.
 
-Known limits without the helper (M7): processes owned by other users or root show less detail (no environment, partial open-file and log data).
+Known limits without the helper (M7) turned on: processes owned by other users or root show no CPU, memory, arguments, open files or sockets. The helper never returns environments.
 
 ## 4. Repository layout
 

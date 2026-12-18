@@ -149,6 +149,7 @@ struct GeneralSettingsView: View {
                 Text("Every .yaml file in this folder is a check profile. The Health tab and Run All Checks use them, and so does `appscope check` (`appscope config checks-dir`).")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
+            PermissionsSection()
             Section {
                 LabeledContent("Version", value: AppScope.version)
                 LabeledContent("Owner", value: brand.branding.organization)

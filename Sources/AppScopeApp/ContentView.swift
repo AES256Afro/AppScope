@@ -143,7 +143,7 @@ struct ProcessListView: View {
     private func rowTip(_ row: ProcessRow) -> String {
         let s = row.snapshot
         var parts = [s.executablePath ?? s.name, "PID \(s.pid) · \(s.user)"]
-        if s.isRestricted { parts.append("CPU and memory need administrator rights") }
+        if s.isRestricted { parts.append("CPU and memory need the privileged helper (Settings › General)") }
         if s.isTranslated { parts.append("Intel code running under Rosetta") }
         switch state.health[s.pid] {
         case .fail?: parts.append("Health: a check is failing (see the Health tab)")
@@ -183,8 +183,11 @@ struct ProcessListView: View {
             HStack(spacing: 6) {
                 Text("\(list.rows.count) of \(list.totalCount) processes")
                 if list.restrictedCount > 0 {
-                    Text("· \(list.restrictedCount) need admin for CPU/memory")
-                        .tip("macOS shows CPU, memory, and open files for other users' and system processes only to administrators. Their paths are still shown.")
+                    Text("· \(list.restrictedCount) need the privileged helper for CPU/memory")
+                        .tip("macOS shows CPU, memory, and open files for other users' and system processes only to root. Their paths are still shown.")
+                    Button("Turn On…") { openAppSettings() }
+                        .buttonStyle(.link)
+                        .tip("Settings › General › Privileged helper")
                 }
                 Spacer()
             }

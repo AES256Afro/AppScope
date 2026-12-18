@@ -71,7 +71,7 @@ public final class LogCollector {
         var notes: [String] = []
 
         let open = OpenFiles.list(pid: pid)
-        if open == nil { notes.append("Open files aren't visible for this process (try sudo), so only known log locations are read.") }
+        if open == nil { notes.append("Open files aren't visible for this process (\(HelperIdentity.hint)), so only known log locations are read.") }
         let launchd = Launchd.find(executable: exe, bundlePath: appPath, home: home, uid: proc.uid, pid: pid)
         let managed = proc.bundle?.identifier.map { InstallSource.managedPreferences(bundleID: $0, user: proc.user) } ?? []
         let links = FileLinks.gather(FileLinks.Input(
