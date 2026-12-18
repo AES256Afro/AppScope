@@ -1,0 +1,8 @@
+.build/
+.swiftpm/
+*.xcodeproj
+DerivedData/
+build/
+.DS_Store
+.claude/
+handoff/*.html

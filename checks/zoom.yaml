@@ -1,0 +1,16 @@
+# Example: Zoom. Check the values against your fleet before relying on it.
+name: Zoom
+match:
+  bundle_id: us.zoom.xos
+expect:
+  version: ">= 6.0"
+  team_id: BJ4HAAB9B3
+  signer: developer_id
+  notarized: true
+  location: /Applications/zoom.us.app
+  libraries_resolve: true
+prefer:
+  hardened_runtime: true
+  architecture: native
+  no_crashes_within: 7d
+  max_memory: 2G

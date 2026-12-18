@@ -1,0 +1,272 @@
+import Foundation
+
+/// An app's current settings, as found on this Mac: its preferences domains (which a
+/// configuration profile can manage) and config files (which a profile can't; they need a
+/// script or package).
+public struct AppSettings: Codable, Sendable {
+    public var bundleID: String
+    public var appName: String
+    public var domains: [Domain]
+    public var files: [ConfigFile]
+    public var notes: [String]
+
+    public struct Domain: Codable, Sendable, Identifiable {
+        public var id: String { name + "|" + scope.rawValue }
+        public var name: String
+        public var scope: Scope
+        public var path: String
+        public var items: [Item]
+    }
+
+    public enum Scope: String, Codable, Sendable {
+        /// ~/Library/Preferences
+        case user
+        /// ~/Library/Containers/<id>/Data/Library/Preferences (sandboxed apps)
+        case container
+        /// /Library/Preferences (every user)
+        case system
+        /// /Library/Managed Preferences: already set by MDM
+        case managed
+    }
+
+    public struct Item: Codable, Sendable, Identifiable {
+        public var id: String { key }
+        public var key: String
+        public var value: PlistValue
+        public var kind: Kind
+        /// Why it's not included by default.
+        public var reason: String?
+        /// Included in exports unless changed.
+        public var included: Bool { kind == .setting }
+    }
+
+    public enum Kind: String, Codable, Sendable {
+        /// A real setting: deploy it.
+        case setting
+        /// Looks like a token, password, or key: never included unless asked.
+        case secret
+        /// Window positions, timestamps, IDs, caches: specific to this Mac or user.
+        case state
+    }
+
+    public struct ConfigFile: Codable, Sendable, Identifiable {
+        public var id: String { path }
+        public var path: String
+        public var size: Int
+        public var format: String
+        /// Keys whose values look secret (redacted in deploy scripts unless asked).
+        public var secretKeys: [String]
+        /// Keys that are this Mac's state (timestamps, PIDs, device names): left out of deploy scripts.
+        public var stateKeys: [String] = []
+        /// Settings left once state and secrets are removed (non-JSON files count as 1).
+        public var settingCount: Int = 1
+    }
+}
+
+extension AppSettings {
+    /// Reads the app's settings for the current user (or `home`).
+    public static func read(bundleID: String, appName: String, appPath: String? = nil,
+                            home: String = FileManager.default.homeDirectoryForCurrentUser.path) -> AppSettings {
+        var domains: [Domain] = []
+        var notes: [String] = []
+        let fm = FileManager.default
+
+        func add(_ name: String, _ scope: Scope, _ path: String, _ values: [String: PlistValue]?) {
+            guard let values, !values.isEmpty else { return }
+            let items = values.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { key in
+                let (kind, reason) = classify(key: key, value: values[key]!)
+                return Item(key: key, value: values[key]!, kind: kind, reason: reason)
+            }
+            domains.append(Domain(name: name, scope: scope, path: path, items: items))
+        }
+
+        let container = "\(home)/Library/Containers/\(bundleID)/Data/Library/Preferences/\(bundleID).plist"
+        let userPlist = "\(home)/Library/Preferences/\(bundleID).plist"
+        if fm.fileExists(atPath: container) {
+            add(bundleID, .container, container, PlistValue.read(file: container))
+        }
+        // cfprefsd has the latest values (files can lag); fall back to the file.
+        add(bundleID, .user, userPlist, userPreferences(bundleID) ?? PlistValue.read(file: userPlist))
+        let system = "/Library/Preferences/\(bundleID).plist"
+        add(bundleID, .system, system, PlistValue.read(file: system))
+        for path in InstallSource.managedPreferences(bundleID: bundleID, user: NSUserName()) {
+            add(bundleID, .managed, path, PlistValue.read(file: path))
+        }
+        // Helper domains that share the app's ID as a prefix (com.vendor.app.helper).
+        if let names = try? fm.contentsOfDirectory(atPath: "\(home)/Library/Preferences") {
+            for n in names.sorted() where n.hasPrefix(bundleID + ".") && n.hasSuffix(".plist") {
+                let domain = String(n.dropLast(6))
+                guard domain != bundleID else { continue }
+                add(domain, .user, "\(home)/Library/Preferences/\(n)", PlistValue.read(file: "\(home)/Library/Preferences/\(n)"))
+            }
+        }
+        if domains.contains(where: { $0.scope == .managed }) {
+            notes.append("Some settings are already managed by MDM (/Library/Managed Preferences); an exported profile would overlap them.")
+        }
+
+        let files = configFiles(bundleID: bundleID, appName: appName, home: home)
+        if !files.isEmpty {
+            notes.append("\(files.count) config file\(files.count == 1 ? "" : "s") in Application Support can't be set by a configuration profile; deploy them with the generated script instead.")
+        }
+        if domains.allSatisfy({ $0.items.allSatisfy { !$0.included } }), files.isEmpty {
+            notes.append("No deployable settings found. The app may use defaults until changed, or store settings somewhere AppScope doesn't look (a database, the keychain, or a server).")
+        }
+        return AppSettings(bundleID: bundleID, appName: appName, domains: domains, files: files, notes: notes)
+    }
+
+    static func userPreferences(_ id: String) -> [String: PlistValue]? {
+        let domain = id as CFString
+        guard let keys = CFPreferencesCopyKeyList(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String], !keys.isEmpty,
+              let values = CFPreferencesCopyMultiple(keys as CFArray, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String: Any]
+        else { return nil }
+        return values.compactMapValues(PlistValue.init)
+    }
+
+    // MARK: Classifying
+
+    static let secretWords = ["token", "password", "passwd", "secret", "apikey", "api_key", "api-key", "credential",
+                              "auth", "cookie", "session", "privatekey", "private_key", "bearer", "jwt", "refresh", "license"]
+
+    static func isSecretKey(_ key: String) -> Bool {
+        let k = key.lowercased().replacingOccurrences(of: " ", with: "")
+        if k.hasSuffix("key") && (k.contains("api") || k.contains("private") || k.contains("access") || k.contains("secret")) { return true }
+        return secretWords.contains { k.contains($0) } && !k.contains("author") && !k.hasSuffix("enabled") && !k.hasSuffix("url")
+    }
+
+    /// Whether a preference is a deployable setting, a secret, or per-Mac state.
+    static func classify(key: String, value: PlistValue) -> (Kind, String?) {
+        if isSecretKey(key) { return (.secret, "looks like a credential") }
+        if case .string(let s) = value, looksLikeSecretValue(s) { return (.secret, "value looks like a token or key") }
+        let k = key.lowercased()
+        let statePrefixes = ["nswindow", "nssplitview", "nsnavpanel", "nsnavlast", "nsstatusitem", "nstoolbar", "nstableview",
+                             "nsoutlineview", "webkit", "webview", "apple", "com.apple.", "nsosplitview", "mscrash", "sentry"]
+        if statePrefixes.contains(where: { k.hasPrefix($0) }) { return (.state, "window or system state") }
+        // AppKit, Electron, and Sparkle write these themselves; they aren't the app's settings.
+        if key.hasPrefix("NS") || key.hasPrefix("Apple") || key.hasPrefix("SK") || key.hasPrefix("SU") || key.hasPrefix("MS") && key.contains("AppCenter") {
+            return (.state, "written by macOS frameworks")
+        }
+        let stateWords = ["lastcheck", "lastrun", "lastlaunch", "lastupdate", "lastopened", "lastused", "lastseen", "lastsync",
+                          "timestamp", "launchcount", "firstlaunch", "firstrun", "installid", "install_id", "deviceid", "device_id",
+                          "machineid", "clientid", "userid", "user_id", "anonymousid", "telemetryid", "uuid", "cache", "frame",
+                          "windowposition", "windowsize", "recent", "history", "sufeedurl", "suhasl", "sulast", "suupdategroup"]
+        if stateWords.contains(where: { k.contains($0) }) { return (.state, "specific to this Mac or user") }
+        switch value {
+        case .date: return (.state, "a date (usually a timestamp)")
+        case .data(let d) where d.count > 256: return (.state, "binary data")
+        case .string(let s) where s.range(of: #"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"#, options: .regularExpression) != nil:
+            return (.state, "a unique ID")
+        case .string(let s) where s.hasPrefix(FileManager.default.homeDirectoryForCurrentUser.path):
+            return (.state, "a path in this user's home folder")
+        default: return (.setting, nil)
+        }
+    }
+
+    /// Long random-looking strings: `sk-…`, JWTs, 32+ characters of base64/hex.
+    static func looksLikeSecretValue(_ s: String) -> Bool {
+        if s.hasPrefix("sk-") || s.hasPrefix("ghp_") || s.hasPrefix("xox") || s.hasPrefix("eyJ") { return s.count > 20 }
+        guard s.count >= 32, !s.contains(" "), !s.contains("/") || s.count > 60 else { return false }
+        let letters = s.filter(\.isLetter).count, digits = s.filter(\.isNumber).count
+        return letters > 8 && digits > 4
+    }
+
+    // MARK: Config files
+
+    /// JSON, YAML, INI, TOML, XML, and .conf files near the top of the app's Application Support
+    /// folder (and its container's), up to 1 MB each.
+    static func configFiles(bundleID: String, appName: String, home: String) -> [ConfigFile] {
+        let fm = FileManager.default
+        let roots = ["\(home)/Library/Application Support/\(appName)", "\(home)/Library/Application Support/\(bundleID)",
+                     "\(home)/Library/Containers/\(bundleID)/Data/Library/Application Support"]
+        let extensions = ["json": "JSON", "yaml": "YAML", "yml": "YAML", "ini": "INI", "toml": "TOML", "conf": "conf", "cfg": "conf", "xml": "XML"]
+        let skipDirs: Set<String> = ["Cache", "Caches", "Code Cache", "GPUCache", "Crashpad", "logs", "Logs", "IndexedDB",
+                                     "Local Storage", "Session Storage", "Service Worker", "blob_storage", "WebStorage", "DawnGraphiteCache",
+                                     "DawnWebGPUCache", "GPUPersistentCache", "Shared Dictionary", "sentry", "VideoDecodeStats", "databases"]
+        var found: [ConfigFile] = []
+        var seen = Set<String>()
+        for root in roots where fm.fileExists(atPath: root) {
+            var queue = [(root, 0)]
+            while let (dir, depth) = queue.first {
+                queue.removeFirst()
+                for name in ((try? fm.contentsOfDirectory(atPath: dir)) ?? []).sorted() where !name.hasPrefix(".") {
+                    let path = dir + "/" + name
+                    var isDir: ObjCBool = false
+                    guard fm.fileExists(atPath: path, isDirectory: &isDir) else { continue }
+                    if isDir.boolValue {
+                        if depth < 1, !skipDirs.contains(name) { queue.append((path, depth + 1)) }
+                        continue
+                    }
+                    let ext = (name as NSString).pathExtension.lowercased()
+                    guard let format = extensions[ext], !seen.contains(path),
+                          let attrs = try? fm.attributesOfItem(atPath: path), let size = attrs[.size] as? Int, size > 0, size <= 1_048_576
+                    else { continue }
+                    // State files that only look like config.
+                    let lower = name.lowercased()
+                    if ["window-state", "windowstate", "probe", "worktrees", "history", "cache", "session", "state.json", "-lock", "journal"].contains(where: lower.contains) { continue }
+                    seen.insert(path)
+                    let keys = jsonKeys(in: path, format: format)
+                    found.append(ConfigFile(path: path, size: size, format: format, secretKeys: keys?.secret ?? [],
+                                            stateKeys: keys?.state ?? [], settingCount: keys?.settings ?? 1))
+                }
+            }
+        }
+        return found
+    }
+
+    static let jsonStateWords = ["updater", "epoch", "pid", "devicename", "hostname", "staged", "persisted", "tracked",
+                                 "lastquit", "cleanup", "first_launch", "firstlaunch", "launched", "instance", "sessions"]
+
+    /// Leaf keys of a JSON config file, sorted into secret, state, and settings.
+    static func jsonClass(_ key: String, _ value: Any) -> Kind {
+        let plist = PlistValue(value) ?? .string("")
+        if case .string(let s) = plist, isSecretKey(key) || looksLikeSecretValue(s) { return .secret }
+        let k = key.lowercased()
+        if jsonStateWords.contains(where: k.contains) || k.hasSuffix("_at") || key.hasSuffix("At") || k.hasSuffix("_ms") || k.hasSuffix("ms") && key.dropLast(2).last?.isLowercase == true {
+            return .state
+        }
+        let (kind, _) = classify(key: key, value: plist)
+        return kind == .secret ? .secret : kind
+    }
+
+    /// Dotted paths of a JSON file's secret and state keys, and how many settings remain.
+    static func jsonKeys(in path: String, format: String) -> (secret: [String], state: [String], settings: Int)? {
+        guard format == "JSON", let data = FileManager.default.contents(atPath: path),
+              let obj = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else { return nil }
+        var secret: [String] = [], state: [String] = [], settings = 0
+        func walk(_ v: Any, _ prefix: String, _ key: String) {
+            if let d = v as? [String: Any], !d.isEmpty {
+                // A whole object named like state (updaterRunningInstance) is state.
+                if !key.isEmpty, jsonStateWords.contains(where: key.lowercased().contains) { state.append(prefix); return }
+                for (k, sub) in d { walk(sub, prefix.isEmpty ? k : prefix + "." + k, k) }
+                return
+            }
+            switch jsonClass(key, v) {
+            case .secret: secret.append(prefix)
+            case .state: state.append(prefix)
+            case .setting: settings += 1
+            }
+        }
+        walk(obj, "", "")
+        return (secret.sorted(), state.sorted(), settings)
+    }
+
+    /// The file as it should be deployed: state keys and (unless asked) secrets removed, so a
+    /// merge on the target keeps that Mac's own values for them. JSON only; other formats as-is.
+    public static func deployableContents(of file: ConfigFile, includeSecrets: Bool = false) -> Data? {
+        guard let data = FileManager.default.contents(atPath: file.path) else { return nil }
+        guard file.format == "JSON", !(file.stateKeys.isEmpty && (includeSecrets || file.secretKeys.isEmpty)),
+              let obj = try? JSONSerialization.jsonObject(with: data) else { return data }
+        let drop = Set(file.stateKeys).union(includeSecrets ? [] : file.secretKeys)
+        func scrub(_ v: Any, _ prefix: String) -> Any? {
+            if drop.contains(prefix), !prefix.isEmpty { return nil }
+            if let d = v as? [String: Any] {
+                var out: [String: Any] = [:]
+                for (k, sub) in d { if let kept = scrub(sub, prefix.isEmpty ? k : prefix + "." + k) { out[k] = kept } }
+                return out
+            }
+            return v
+        }
+        guard let cleaned = scrub(obj, "") else { return nil }
+        return try? JSONSerialization.data(withJSONObject: cleaned, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+    }
+
+}

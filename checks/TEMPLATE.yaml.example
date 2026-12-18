@@ -1,0 +1,45 @@
+# Check profile template. Copy to <app>.yaml in your checks folder (appscope config checks-dir),
+# or make one from a working install: appscope check --init <app> --write
+#
+#   expect:  must hold: a miss is a FAIL and `appscope check` exits 1
+#   prefer:  should hold: a miss is a WARN (exit 0, or 1 with --strict)
+#
+# Lines starting with # are comments. Delete the checks you don't need.
+
+name: Example App
+description: What this app is for and who owns it (optional).
+
+match:                                  # how to find it (any of these; all must match)
+  bundle_id: com.example.app
+  # name: Example                       # process name
+  # path: /Applications/Example.app     # * and ? wildcards allowed
+
+expect:
+  running: true                         # false: must NOT be running
+  version: ">= 4.2, < 5"                # = != > >= < <=; 4.2.* for a series
+  # build: ">= 4200"                    # CFBundleVersion
+  team_id: ABCDE12345                   # or [ABCDE12345, FGHIJ67890]
+  signer: developer_id                  # apple, app_store, developer_id, development, adhoc, unsigned
+  notarized: true
+  # signed: true
+  location: /Applications/Example.app
+  installed_by: package                 # package, homebrew, homebrew_cask, app_store, downloaded, system
+  # package: com.example.app.pkg        # a pkgutil receipt (prefix* allowed)
+  launchd: { label: com.example.agent, loaded: true, running: true }
+  listening: [7010, udp/5353]           # the app's helper processes count too
+  libraries_resolve: true
+  # user: root                          # runs as this user
+  # entitlements: [com.apple.security.device.camera]
+  # files: ["/Library/Application Support/Example/config.plist", ~/Library/Preferences/com.example.app.plist]
+  # managed_preferences: true           # an MDM configuration profile sets its preferences
+
+prefer:
+  hardened_runtime: true
+  architecture: native                  # native (no Rosetta), arm64, x86_64
+  no_crashes_within: 24h                # s, m, h, d, w
+  max_memory: 1G                        # K, M, G
+  # max_cpu: 50                         # percent, sampled for a moment
+
+# Built-in checks to leave out (signature, notarized, hardened, running-copy, libraries,
+# translocation, location, architecture, launchd, crashes, install-source):
+# skip: [hardened]

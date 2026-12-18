@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="180.0 260.0 670.0 500.0">
+  <title>AppScope mark</title>
+  <defs>
+    <clipPath id="lens"><circle cx="590.0" cy="500.0" r="178.0"/></clipPath>
+  </defs>
+  <g>
+    <rect x="214.0" y="286.0" width="470.0" height="58.0" rx="29.0" fill="#1E3A5F" fill-opacity="0.38"/>
+    <rect x="214.0" y="386.0" width="560.0" height="58.0" rx="29.0" fill="#E8590C"/>
+    <rect x="214.0" y="486.0" width="400.0" height="58.0" rx="29.0" fill="#1E3A5F" fill-opacity="0.38"/>
+    <rect x="214.0" y="586.0" width="190.0" height="58.0" rx="29.0" fill="#1E3A5F" fill-opacity="0.38"/>
+  </g>
+  <g clip-path="url(#lens)">
+    <rect x="214.0" y="286.0" width="470.0" height="58.0" rx="29.0" fill="#1E3A5F" fill-opacity="0.85"/>
+    <rect x="214.0" y="386.0" width="560.0" height="58.0" rx="29.0" fill="#E8590C"/>
+    <rect x="214.0" y="486.0" width="400.0" height="58.0" rx="29.0" fill="#1E3A5F" fill-opacity="0.85"/>
+    <rect x="214.0" y="586.0" width="190.0" height="58.0" rx="29.0" fill="#1E3A5F" fill-opacity="0.85"/>
+  </g>
+  <circle cx="590.0" cy="500.0" r="178.0" fill="none" stroke="#1E3A5F" stroke-width="46.0"/>
+  <line x1="741.3" y1="651.3" x2="806.0" y2="716.0" stroke="#1E3A5F" stroke-width="66.0" stroke-linecap="round"/>
+</svg>

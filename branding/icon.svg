@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>AppScope app icon</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2D5A8A"/><stop offset="1" stop-color="#14283F"/></linearGradient>
+    <clipPath id="lens"><circle cx="590.0" cy="500.0" r="178.0"/></clipPath>
+  </defs>
+  <rect x="100.0" y="100.0" width="824.0" height="824.0" rx="185.0" fill="url(#bg)"/>
+  <g>
+    <rect x="214.0" y="286.0" width="470.0" height="58.0" rx="29.0" fill="#FFFFFF" fill-opacity="0.38"/>
+    <rect x="214.0" y="386.0" width="560.0" height="58.0" rx="29.0" fill="#E8590C"/>
+    <rect x="214.0" y="486.0" width="400.0" height="58.0" rx="29.0" fill="#FFFFFF" fill-opacity="0.38"/>
+    <rect x="214.0" y="586.0" width="190.0" height="58.0" rx="29.0" fill="#FFFFFF" fill-opacity="0.38"/>
+  </g>
+  <g clip-path="url(#lens)">
+    <rect x="214.0" y="286.0" width="470.0" height="58.0" rx="29.0" fill="#FFFFFF" fill-opacity="0.85"/>
+    <rect x="214.0" y="386.0" width="560.0" height="58.0" rx="29.0" fill="#E8590C"/>
+    <rect x="214.0" y="486.0" width="400.0" height="58.0" rx="29.0" fill="#FFFFFF" fill-opacity="0.85"/>
+    <rect x="214.0" y="586.0" width="190.0" height="58.0" rx="29.0" fill="#FFFFFF" fill-opacity="0.85"/>
+  </g>
+  <circle cx="590.0" cy="500.0" r="178.0" fill="none" stroke="#FFFFFF" stroke-width="46.0"/>
+  <line x1="741.3" y1="651.3" x2="806.0" y2="716.0" stroke="#FFFFFF" stroke-width="66.0" stroke-linecap="round"/>
+</svg>

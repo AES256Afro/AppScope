@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AppScope — UI Mockup</title>
+<style>
+  :root {
+    --bg: #1e1f22; --panel: #26272b; --side: #202124; --line: #34363b;
+    --text: #e6e6e8; --dim: #9a9ca3; --accent: #4f8cff;
+    /* brand blue and orange */
+    --brand-blue: #1E3A5F; --brand-accent: #E8590C;
+    --brand: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --ok: #3fb950; --warn: #d29922; --err: #f85149;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #111; font: 13px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; color: var(--text); display: flex; justify-content: center; padding: 24px; }
+  .window { width: 1280px; height: 800px; background: var(--bg); border-radius: 12px; overflow: hidden; border: 1px solid #000; box-shadow: 0 20px 60px rgba(0,0,0,.6); display: flex; flex-direction: column; }
+  .titlebar { height: 44px; display: flex; align-items: center; gap: 14px; padding: 0 14px; background: #2a2b2f; border-bottom: 1px solid var(--line); }
+  .lights span { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; }
+  .title { font-weight: 600; }
+  .search { margin-left: auto; background: #1b1c1f; border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 5px 10px; width: 260px; }
+  .tb-btn { background: #34363b; border: 0; color: var(--text); padding: 5px 10px; border-radius: 6px; cursor: pointer; }
+  /* brand bar */
+  .brandbar { height: 34px; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: var(--brand-blue); border-bottom: 3px solid var(--brand-accent); font-family: var(--brand); color: #fff; }
+  .brand-mark { height: 20px; width: auto; display: block; }
+  .brand-name { font-weight: 700; font-size: 14px; letter-spacing: .02em; }
+  .brand-org { font-size: 12px; color: rgba(255,255,255,.8); }
+  .brand-env { margin-left: auto; font-size: 11px; color: rgba(255,255,255,.75); }
+  .brandfoot { padding: 6px 14px; font-family: var(--brand); font-size: 11px; color: var(--dim); border-top: 1px solid var(--line); display: flex; gap: 10px; }
+  .brandfoot b { color: var(--text); font-weight: 600; }
+  .main { flex: 1; display: flex; min-height: 0; }
+
+  /* process list */
+  .side { width: 380px; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+  .side-head, .row { display: grid; grid-template-columns: 1fr 52px 64px 54px; gap: 6px; padding: 6px 12px; align-items: center; }
+  .side-head { color: var(--dim); font-size: 11px; text-transform: uppercase; border-bottom: 1px solid var(--line); }
+  .list { overflow-y: auto; flex: 1; }
+  .row { cursor: pointer; border-bottom: 1px solid #26272a; }
+  .row:hover { background: #2a2c31; }
+  .row.sel { background: #24406f; }
+  .pname { display: flex; align-items: center; gap: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .icon { width: 18px; height: 18px; border-radius: 4px; flex: none; display: grid; place-items: center; font-size: 10px; font-weight: 700; color: #fff; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .num { text-align: right; font-family: var(--mono); font-size: 12px; color: var(--dim); }
+  .side-foot { padding: 8px 12px; border-top: 1px solid var(--line); color: var(--dim); font-size: 11px; }
+
+  /* detail */
+  .detail { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .dhead { padding: 16px 20px 0; display: flex; gap: 14px; align-items: center; }
+  .dhead .icon { width: 44px; height: 44px; font-size: 18px; border-radius: 10px; }
+  .dhead h1 { margin: 0; font-size: 18px; }
+  .dhead .sub { color: var(--dim); font-size: 12px; font-family: var(--mono); margin-top: 3px; }
+  .badges { margin-left: auto; display: flex; gap: 6px; }
+  .badge { padding: 3px 8px; border-radius: 10px; font-size: 11px; background: #33353a; }
+  .badge.ok { background: rgba(63,185,80,.15); color: var(--ok); }
+  .badge.warn { background: rgba(210,153,34,.15); color: var(--warn); }
+  .badge.err { background: rgba(248,81,73,.15); color: var(--err); }
+  .tabs { display: flex; gap: 2px; padding: 12px 20px 0; border-bottom: 1px solid var(--line); }
+  .tab { padding: 8px 14px; cursor: pointer; color: var(--dim); border-bottom: 2px solid transparent; }
+  .tab.on { color: var(--text); border-color: var(--brand-accent); }
+  .pane { flex: 1; overflow: auto; padding: 18px 20px; display: none; }
+  .pane.on { display: block; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .card h3 { margin: 0 0 10px; font-size: 11px; text-transform: uppercase; color: var(--dim); letter-spacing: .04em; }
+  .kv { display: grid; grid-template-columns: 130px 1fr; gap: 5px 10px; font-size: 12px; }
+  .kv .k { color: var(--dim); }
+  .kv .v { font-family: var(--mono); overflow-wrap: anywhere; }
+  a.link { color: var(--accent); text-decoration: none; cursor: pointer; }
+  a.link:hover { text-decoration: underline; }
+
+  /* output */
+  .otools { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  .otools select, .otools input { background: #1b1c1f; border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 5px 8px; }
+  .btn { background: #34363b; border: 1px solid #44464c; color: var(--text); padding: 5px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); }
+  .btn:hover { filter: brightness(1.15); }
+  .sources { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .chip { font-size: 11px; padding: 3px 8px; border-radius: 10px; border: 1px solid var(--line); cursor: pointer; user-select: none; }
+  .chip.on { background: #2b3a55; border-color: var(--accent); }
+  .term { background: #0e0f11; border: 1px solid var(--line); border-radius: 8px; font-family: var(--mono); font-size: 12px; padding: 10px 12px; height: 470px; overflow: auto; line-height: 1.55; }
+  .ln { white-space: pre-wrap; }
+  .ln .t { color: #6b6e76; }
+  .ln .s { color: #7aa2f7; }
+  .ln.error { color: var(--err); }
+  .ln.warn { color: var(--warn); }
+  .ln.debug { color: #6b6e76; }
+  .live { color: var(--ok); font-size: 11px; margin-left: auto; }
+  .live::before { content: "●"; margin-right: 4px; animation: blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { text-align: left; color: var(--dim); font-weight: 500; font-size: 11px; text-transform: uppercase; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 6px 8px; border-bottom: 1px solid #2c2e33; font-family: var(--mono); }
+  td.plain { font-family: inherit; }
+
+  .check { display: flex; gap: 10px; align-items: center; padding: 9px 4px; border-bottom: 1px solid #2c2e33; }
+  .check .st { width: 50px; font-weight: 700; font-size: 11px; }
+  .check .why { color: var(--dim); font-size: 12px; margin-left: auto; font-family: var(--mono); }
+
+  .toast { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); background: #2f3137; border: 1px solid #4a4d55; padding: 10px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .note { color: var(--dim); font-size: 12px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="window">
+  <div class="brandbar">
+    <img src="branding/glyph.svg" alt="" class="brand-mark">
+    <span class="brand-name">AppScope</span>
+    <span class="brand-org">Platform Engineering</span>
+    <span class="brand-env">Internal tool</span>
+  </div>
+  <div class="titlebar">
+    <div class="lights"><span style="background:#ff5f57"></span><span style="background:#febc2e"></span><span style="background:#28c840"></span></div>
+    <div class="title">Process Inspector</div>
+    <button class="tb-btn" onclick="toast('Launch a command under PTY capture…')">▶ Run &amp; Capture</button>
+    <button class="tb-btn" onclick="toast('Running all check profiles…')">✓ Run All Checks</button>
+    <input class="search" id="filter" placeholder="Filter processes (name, PID, bundle ID)…" oninput="renderList()">
+  </div>
+  <div class="main">
+    <div class="side">
+      <div class="side-head"><div>Process</div><div class="num">PID</div><div class="num">CPU %</div><div class="num">Mem</div></div>
+      <div class="list" id="list"></div>
+      <div class="side-foot" id="foot"></div>
+    </div>
+    <div class="detail">
+      <div class="dhead">
+        <div class="icon" id="dIcon"></div>
+        <div><h1 id="dName"></h1><div class="sub" id="dSub"></div></div>
+        <div class="badges" id="dBadges"></div>
+      </div>
+      <div class="tabs" id="tabs">
+        <div class="tab on" data-p="overview">Overview</div>
+        <div class="tab" data-p="output">Output</div>
+        <div class="tab" data-p="deps">Dependencies</div>
+        <div class="tab" data-p="logs">Logs &amp; Files</div>
+        <div class="tab" data-p="net">Network</div>
+        <div class="tab" data-p="health">Health</div>
+      </div>
+
+      <div class="pane on" id="p-overview"></div>
+
+      <div class="pane" id="p-output">
+        <div class="otools">
+          <select id="lvl" onchange="renderOutput()">
+            <option value="all">All levels</option><option value="error">Errors only</option><option value="warn">Warn + Error</option>
+          </select>
+          <input id="grep" placeholder="Search / regex…" oninput="renderOutput()" style="width:220px">
+          <button class="btn" id="pauseBtn" onclick="togglePause()">⏸ Pause</button>
+          <button class="btn" onclick="copyOut()">Copy</button>
+          <button class="btn" onclick="exportOut()">Export…</button>
+          <button class="btn primary" onclick="saveEvidence()">Save to Evidence Folder</button>
+          <span class="live" id="live">Live</span>
+        </div>
+        <div class="sources" id="sources"></div>
+        <div class="term" id="term"></div>
+        <div class="note" id="ttyNote"></div>
+      </div>
+
+      <div class="pane" id="p-deps"></div>
+      <div class="pane" id="p-logs"></div>
+      <div class="pane" id="p-net"></div>
+      <div class="pane" id="p-health"></div>
+    </div>
+  </div>
+  <div class="brandfoot"><b>AppScope</b><span>Built under Platform Engineering</span><span style="margin-left:auto">v0.1.0</span></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const PROCS = [
+  { pid: 4821, name: "zoom.us", color: "#2d8cff", cpu: 6.2, mem: "412M", user: "jdoe", status: "warn",
+    exe: "/Applications/zoom.us.app/Contents/MacOS/zoom.us", bundle: "us.zoom.xos", version: "6.2.5 (41870)",
+    arch: "arm64", ppid: 1, parent: "launchd", started: "Oct 28 07:12", uptime: "2h 14m",
+    source: "Package receipt — us.zoom.pkg.videomeeting (installed Oct 21, 2026)",
+    sign: "Developer ID Application: Zoom Video Communications, Inc. (BJ4HAAB9B3)", notarized: true, hardened: true,
+    launchd: "—", ttys: null,
+    sources: ["unified log", "~/Library/Logs/zoom.us/zoom_stdout_stderr.log"],
+    deps: [
+      ["@rpath/zVideoApp.framework", "bundled", "ok"], ["@rpath/zData.framework", "bundled", "ok"],
+      ["/System/Library/Frameworks/AVFoundation.framework", "system", "ok"],
+      ["/System/Library/Frameworks/CoreAudio.framework", "system", "ok"],
+      ["/usr/lib/libc++.1.dylib", "system", "ok"], ["@rpath/libssl.3.dylib", "bundled", "ok"]],
+    logs: [["Unified log", "log show --predicate 'process == \"zoom.us\"'"], ["App log", "~/Library/Logs/zoom.us/zoom_stdout_stderr.log"],
+      ["Crash reports", "~/Library/Logs/DiagnosticReports/zoom.us-2026-10-27-*.ips (1)"], ["Preferences", "~/Library/Preferences/us.zoom.xos.plist"],
+      ["App Support", "~/Library/Application Support/zoom.us/"]],
+    net: [["TCP", "192.168.1.24:52144", "170.114.52.2:443", "ESTABLISHED"], ["UDP", "*:8801", "—", "—"]],
+    checks: [["pass", "Signed & notarized", "BJ4HAAB9B3"], ["pass", "Runs from /Applications", "not translocated"],
+      ["pass", "All linked libraries resolve", "41/41"], ["warn", "Crash reports in last 24h", "1 found"],
+      ["pass", "Version ≥ expected (6.2.0)", "6.2.5"]],
+    lines: [["info","unified","Meeting service connected, region=US-East"],["info","stdout","[AudioDevice] default input = MacBook Pro Microphone"],
+      ["warn","unified","CPU throttle hint received, lowering video to 720p"],["info","stdout","[Net] keepalive ok rtt=34ms"],
+      ["error","stderr","[VideoCapture] AVCaptureSession runtime error -11819 (media services reset)"],["info","stdout","[VideoCapture] restarting session"],
+      ["debug","unified","XPC connection to com.apple.cmio.registerassistantservice established"],["info","stdout","[VideoCapture] session restarted OK"]]
+  },
+  { pid: 912, name: "nginx", color: "#119639", cpu: 0.3, mem: "18M", user: "_www", status: "ok",
+    exe: "/opt/homebrew/Cellar/nginx/1.27.2/bin/nginx", bundle: "—", version: "1.27.2", arch: "arm64",
+    ppid: 1, parent: "launchd", started: "Oct 27 09:01", uptime: "1d 0h",
+    source: "Homebrew formula — nginx 1.27.2 (brew services)",
+    sign: "ad-hoc (linker-signed)", notarized: false, hardened: false,
+    launchd: "homebrew.mxcl.nginx  (~/Library/LaunchAgents/homebrew.mxcl.nginx.plist)", ttys: null,
+    sources: ["fd1 → /opt/homebrew/var/log/nginx/access.log", "fd2 → /opt/homebrew/var/log/nginx/error.log"],
+    deps: [["/opt/homebrew/opt/pcre2/lib/libpcre2-8.0.dylib", "third-party (brew: pcre2)", "ok"],
+      ["/opt/homebrew/opt/openssl@3/lib/libssl.3.dylib", "third-party (brew: openssl@3)", "ok"],
+      ["/usr/lib/libz.1.dylib", "system", "ok"], ["/usr/lib/libSystem.B.dylib", "system", "ok"]],
+    logs: [["Access log", "/opt/homebrew/var/log/nginx/access.log"], ["Error log", "/opt/homebrew/var/log/nginx/error.log"],
+      ["Config", "/opt/homebrew/etc/nginx/nginx.conf"], ["launchd plist", "~/Library/LaunchAgents/homebrew.mxcl.nginx.plist"]],
+    net: [["TCP", "*:8080", "—", "LISTEN"], ["TCP", "127.0.0.1:8080", "127.0.0.1:61022", "ESTABLISHED"]],
+    checks: [["pass", "launchd job loaded", "homebrew.mxcl.nginx"], ["pass", "Expected port 8080 listening", "*:8080"],
+      ["pass", "All linked libraries resolve", "4/4"], ["warn", "Not notarized", "expected for brew formulae"]],
+    lines: [["info","fd1",'127.0.0.1 - - "GET /health HTTP/1.1" 200 2'],["info","fd1",'127.0.0.1 - - "GET /api/v1/status HTTP/1.1" 200 118'],
+      ["warn","fd2","[warn] 912#0: *41 an upstream response is buffered to a temporary file"],["info","fd1",'127.0.0.1 - - "GET /health HTTP/1.1" 200 2']]
+  },
+  { pid: 3307, name: "AcmeAgent", color: "#8957e5", cpu: 1.1, mem: "64M", user: "root", status: "err",
+    exe: "/Library/Application Support/Acme/AcmeAgent.app/Contents/MacOS/AcmeAgent", bundle: "com.acme.agent", version: "3.4.0 (340)",
+    arch: "x86_64 (Rosetta)", ppid: 1, parent: "launchd", started: "Oct 28 06:58", uptime: "2h 28m",
+    source: "Package receipt — com.acme.agent.pkg 3.4.0 (MDM: Jamf policy #112)",
+    sign: "Developer ID Application: Acme Corp (7XK2Q9P4LM)", notarized: true, hardened: true,
+    launchd: "com.acme.agent  (/Library/LaunchDaemons/com.acme.agent.plist)", ttys: null,
+    sources: ["unified log", "launchd StandardErrorPath → /Library/Logs/Acme/agent.err"],
+    deps: [["@rpath/AcmeCore.framework", "bundled", "ok"], ["@rpath/libgrpc.dylib", "bundled", "missing"],
+      ["/System/Library/Frameworks/Security.framework", "system", "ok"], ["/usr/lib/libsqlite3.dylib", "system", "ok"]],
+    logs: [["Error log", "/Library/Logs/Acme/agent.err"], ["Agent log", "/Library/Logs/Acme/agent.log"],
+      ["launchd plist", "/Library/LaunchDaemons/com.acme.agent.plist"], ["Managed prefs", "/Library/Managed Preferences/com.acme.agent.plist"]],
+    net: [["TCP", "10.0.4.17:50211", "52.12.88.3:443", "SYN_SENT"]],
+    checks: [["pass", "Signed & notarized", "7XK2Q9P4LM"], ["fail", "All linked libraries resolve", "@rpath/libgrpc.dylib missing"],
+      ["warn", "Running under Rosetta", "expected arm64"], ["fail", "Reaches management server", "SYN_SENT 52.12.88.3:443"],
+      ["pass", "launchd job loaded", "com.acme.agent"]],
+    lines: [["info","unified","AcmeAgent 3.4.0 starting (pid 3307)"],["error","stderr","dyld: Library not loaded: @rpath/libgrpc.dylib"],
+      ["error","stderr","  Referenced from: AcmeAgent.app/Contents/Frameworks/AcmeCore.framework/AcmeCore"],
+      ["warn","unified","Telemetry module disabled — falling back to HTTPS polling"],["error","unified","Connect to mgmt.acme.example:443 timed out (30s)"],
+      ["info","unified","Retrying in 60s (attempt 4/10)"]]
+  },
+  { pid: 5110, name: "python3 worker.py", color: "#3776ab", cpu: 12.4, mem: "220M", user: "jdoe", status: "ok",
+    exe: "/opt/homebrew/bin/python3.12", bundle: "—", version: "Python 3.12.6", arch: "arm64",
+    ppid: 5002, parent: "zsh (ttys003, Terminal.app)", started: "Oct 28 08:40", uptime: "46m",
+    source: "Homebrew formula — python@3.12 · script: ~/svc/worker.py", sign: "ad-hoc", notarized: false, hardened: false,
+    launchd: "—", ttys: "ttys003",
+    sources: ["tty ttys003 (live only)"],
+    deps: [["/opt/homebrew/Cellar/python@3.12/3.12.6/Frameworks/Python.framework", "third-party (brew)", "ok"],
+      ["site-packages: requests 2.32.3", "pip", "ok"], ["site-packages: redis 5.1.0", "pip", "ok"]],
+    logs: [["Script", "~/svc/worker.py"], ["Working dir", "~/svc"]],
+    net: [["TCP", "127.0.0.1:61988", "127.0.0.1:6379", "ESTABLISHED"]],
+    checks: [["pass", "Interpreter resolves", "python3.12"], ["pass", "Expected Redis connection", "127.0.0.1:6379"]],
+    lines: [["info","tty","Relaunched under AppScope capture at 09:21:04"],["info","tty","worker: consumed job 8812 in 0.41s"],
+      ["info","tty","worker: consumed job 8813 in 0.38s"],["warn","tty","worker: retry job 8814 (redis timeout)"]]
+  },
+  { pid: 2201, name: "Claude", color: "#d97757", cpu: 3.8, mem: "380M", user: "jdoe", status: "ok",
+    exe: "/Applications/Claude.app/Contents/MacOS/Claude", bundle: "com.anthropic.claudefordesktop", version: "1.0.0",
+    arch: "arm64", ppid: 1, parent: "launchd", started: "Oct 28 06:20", uptime: "3h 6m",
+    source: "Drag-install (quarantine: downloaded from claude.ai) · Managed prefs present",
+    sign: "Developer ID Application: Anthropic PBC", notarized: true, hardened: true, launchd: "—", ttys: null,
+    sources: ["unified log", "~/Library/Logs/Claude/main.log"],
+    deps: [["@rpath/Electron Framework.framework", "bundled", "ok"], ["@rpath/Squirrel.framework", "bundled", "ok"],
+      ["/System/Library/Frameworks/AppKit.framework", "system", "ok"]],
+    logs: [["Main log", "~/Library/Logs/Claude/main.log"], ["Managed prefs", "/Library/Managed Preferences/com.anthropic.claudefordesktop.plist"],
+      ["App Support", "~/Library/Application Support/Claude/"]],
+    net: [["TCP", "192.168.1.24:52900", "160.79.104.10:443", "ESTABLISHED"]],
+    checks: [["pass", "Signed & notarized", "Anthropic PBC"], ["pass", "Managed config applied", "plist present"],
+      ["pass", "Runs from /Applications", "not translocated"]],
+    lines: [["info","stdout","[main] App ready"],["info","stdout","[config] Loaded managed preferences (3 keys)"],
+      ["info","unified","Renderer process started pid=2240"],["debug","stdout","[updater] Checking for updates…"]]
+  },
+];
+
+let sel = PROCS[0], paused = false, enabledSources = new Set();
+const $ = id => document.getElementById(id);
+const dotColor = s => s === "ok" ? "var(--ok)" : s === "warn" ? "var(--warn)" : "var(--err)";
+const esc = s => String(s).replace(/[&<>]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;" }[c]));
+
+function renderList() {
+  const q = $("filter").value.toLowerCase();
+  const rows = PROCS.filter(p => !q || (p.name + p.pid + p.bundle).toLowerCase().includes(q));
+  $("list").innerHTML = rows.map(p => `
+    <div class="row ${p === sel ? "sel" : ""}" onclick="select(${p.pid})">
+      <div class="pname"><span class="dot" style="background:${dotColor(p.status)}"></span>
+        <span class="icon" style="background:${p.color}">${p.name[0].toUpperCase()}</span>${esc(p.name)}</div>
+      <div class="num">${p.pid}</div><div class="num">${p.cpu.toFixed(1)}</div><div class="num">${p.mem}</div>
+    </div>`).join("");
+  $("foot").textContent = `${rows.length} of 412 processes · ● healthy ● warning ● failing`;
+}
+
+function select(pid) {
+  sel = PROCS.find(p => p.pid === pid);
+  enabledSources = new Set(sel.sources);
+  renderList(); renderDetail();
+}
+
+function renderDetail() {
+  const p = sel;
+  $("dIcon").style.background = p.color; $("dIcon").textContent = p.name[0].toUpperCase();
+  $("dName").textContent = p.name;
+  $("dSub").textContent = `PID ${p.pid} · ${p.user} · ${p.exe}`;
+  const fails = p.checks.filter(c => c[0] === "fail").length, warns = p.checks.filter(c => c[0] === "warn").length;
+  $("dBadges").innerHTML =
+    `<span class="badge ${p.notarized ? "ok" : "warn"}">${p.notarized ? "Notarized" : "Not notarized"}</span>
+     <span class="badge">${esc(p.arch)}</span>
+     <span class="badge ${fails ? "err" : warns ? "warn" : "ok"}">${fails ? fails + " failing" : warns ? warns + " warnings" : "All checks pass"}</span>`;
+
+  $("p-overview").innerHTML = `<div class="grid">
+    <div class="card"><h3>Identity</h3><div class="kv">
+      <div class="k">Executable</div><div class="v"><a class="link" onclick="reveal('${esc(p.exe)}')">${esc(p.exe)}</a></div>
+      <div class="k">Bundle ID</div><div class="v">${esc(p.bundle)}</div>
+      <div class="k">Version</div><div class="v">${esc(p.version)}</div>
+      <div class="k">Architecture</div><div class="v">${esc(p.arch)}</div>
+      <div class="k">Parent</div><div class="v">${p.ppid} (${esc(p.parent)})</div>
+      <div class="k">Started</div><div class="v">${p.started} · up ${p.uptime}</div>
+    </div></div>
+    <div class="card"><h3>Installation</h3><div class="kv">
+      <div class="k">Installed via</div><div class="v">${esc(p.source)}</div>
+      <div class="k">launchd job</div><div class="v">${esc(p.launchd)}</div>
+      <div class="k">TTY</div><div class="v">${p.ttys || "none (not attached to a terminal)"}</div>
+    </div></div>
+    <div class="card"><h3>Code signature</h3><div class="kv">
+      <div class="k">Authority</div><div class="v">${esc(p.sign)}</div>
+      <div class="k">Notarized</div><div class="v">${p.notarized ? "✓ yes (stapled)" : "✗ no"}</div>
+      <div class="k">Hardened runtime</div><div class="v">${p.hardened ? "✓ yes" : "✗ no"}</div>
+    </div></div>
+    <div class="card"><h3>Resources</h3><div class="kv">
+      <div class="k">CPU</div><div class="v">${p.cpu}%</div><div class="k">Memory</div><div class="v">${p.mem}</div>
+      <div class="k">Dependencies</div><div class="v">${p.deps.length} linked · ${p.deps.filter(d => d[2] === "missing").length} missing</div>
+      <div class="k">Network</div><div class="v">${p.net.length} sockets</div>
+    </div></div></div>`;
+
+  $("p-deps").innerHTML = `<div class="otools"><button class="btn" onclick="toast('Copied dependency list')">Copy</button>
+    <button class="btn" onclick="toast('Exported deps.json')">Export JSON</button></div>
+    <table><tr><th>Library / framework</th><th>Type</th><th>Status</th></tr>
+    ${p.deps.map(d => `<tr><td>${esc(d[0])}</td><td class="plain">${esc(d[1])}</td>
+      <td class="plain" style="color:${d[2] === "ok" ? "var(--ok)" : "var(--err)"}">${d[2] === "ok" ? "✓ resolves" : "✗ MISSING"}</td></tr>`).join("")}</table>`;
+
+  $("p-logs").innerHTML = `<table><tr><th>What</th><th>Location</th><th></th></tr>
+    ${p.logs.map(l => `<tr><td class="plain">${esc(l[0])}</td><td>${esc(l[1])}</td>
+      <td class="plain"><a class="link" onclick="reveal('${esc(l[1])}')">Reveal</a> · <a class="link" onclick="toast('Opened in Console.app')">Console</a></td></tr>`).join("")}</table>`;
+
+  $("p-net").innerHTML = `<table><tr><th>Proto</th><th>Local</th><th>Remote</th><th>State</th></tr>
+    ${p.net.map(n => `<tr>${n.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>`;
+
+  $("p-health").innerHTML = `<div class="otools"><button class="btn primary" onclick="toast('Re-ran ${p.checks.length} checks')">Re-run checks</button>
+    <button class="btn" onclick="toast('Opened checks/${p.name.split(" ")[0]}.yaml')">Edit check profile</button>
+    <button class="btn" onclick="saveEvidence()">Save report to Evidence Folder</button></div>
+    ${p.checks.map(c => `<div class="check"><span class="st" style="color:${c[0] === "pass" ? "var(--ok)" : c[0] === "warn" ? "var(--warn)" : "var(--err)"}">${c[0].toUpperCase()}</span>
+      <span>${esc(c[1])}</span><span class="why">${esc(c[2])}</span></div>`).join("")}`;
+
+  $("sources").innerHTML = p.sources.map(s =>
+    `<span class="chip ${enabledSources.has(s) ? "on" : ""}" onclick="toggleSrc('${esc(s)}')">${esc(s)}</span>`).join("");
+  $("ttyNote").innerHTML = p.ttys
+    ? `This process runs in <b>${p.ttys}</b>. macOS can't read back earlier terminal output, so it was relaunched under AppScope capture. <a class="link" onclick="toast('Relaunching under capture…')">Relaunch again</a>`
+    : "";
+  renderOutput();
+}
+
+function toggleSrc(s) { enabledSources.has(s) ? enabledSources.delete(s) : enabledSources.add(s); renderDetail(); }
+
+function visibleLines() {
+  const lvl = $("lvl").value, q = $("grep").value;
+  let re = null; try { re = q ? new RegExp(q, "i") : null; } catch { re = null; }
+  return sel.lines.filter(l =>
+    (lvl === "all" || (lvl === "error" && l[0] === "error") || (lvl === "warn" && (l[0] === "error" || l[0] === "warn"))) &&
+    (!re || re.test(l[2])));
+}
+function stamp(i) { const d = new Date(Date.now() - (sel.lines.length - i) * 1700); return d.toTimeString().slice(0, 8); }
+function renderOutput() {
+  const lines = visibleLines();
+  $("term").innerHTML = lines.map(l => `<div class="ln ${l[0]}"><span class="t">${stamp(sel.lines.indexOf(l))}</span> <span class="s">[${l[1]}]</span> ${esc(l[2])}</div>`).join("")
+    || `<div class="ln debug">No lines match the current filter.</div>`;
+  $("term").scrollTop = $("term").scrollHeight;
+}
+function plainText() { return visibleLines().map(l => `${stamp(sel.lines.indexOf(l))} [${l[1]}] ${l[0].toUpperCase()} ${l[2]}`).join("\n"); }
+
+function togglePause() {
+  paused = !paused;
+  $("pauseBtn").textContent = paused ? "▶ Resume" : "⏸ Pause";
+  $("live").style.visibility = paused ? "hidden" : "visible";
+}
+function copyOut() { navigator.clipboard?.writeText(plainText()); toast(`Copied ${visibleLines().length} lines`); }
+function exportOut() {
+  const blob = new Blob([plainText()], { type: "text/plain" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `${sel.name.split(" ")[0]}-${sel.pid}.log` });
+  a.click(); toast("Exported " + a.download);
+}
+function saveEvidence() {
+  const ts = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+  toast(`Saved → ~/AppScope/Captures/${sel.name.split(" ")[0]}/${ts}/ (output.log, profile.json, crash reports)`);
+}
+function reveal(p) { toast("Reveal in Finder: " + p); }
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2600); }
+
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x === t));
+  document.querySelectorAll(".pane").forEach(x => x.classList.toggle("on", x.id === "p-" + t.dataset.p));
+});
+
+// Simulated live tail
+const LIVE = {
+  4821: [["info","stdout","[Net] keepalive ok rtt=31ms"],["debug","unified","Audio route unchanged"]],
+  912: [["info","fd1",'127.0.0.1 - - "GET /health HTTP/1.1" 200 2']],
+  3307: [["error","unified","Connect to mgmt.acme.example:443 timed out (30s)"],["info","unified","Retrying in 60s"]],
+  5110: [["info","tty","worker: consumed job in 0.40s"]],
+  2201: [["debug","stdout","[ipc] heartbeat"]],
+};
+setInterval(() => {
+  if (paused) return;
+  const pool = LIVE[sel.pid]; const l = pool[Math.floor(Math.random() * pool.length)];
+  sel.lines.push(l.slice()); if (sel.lines.length > 400) sel.lines.shift();
+  renderOutput();
+}, 2200);
+
+select(PROCS[0].pid);
+</script>
+</body>
+</html>

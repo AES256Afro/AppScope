@@ -1,0 +1,13 @@
+# Example: Google Chrome. Check the values against your fleet before relying on it.
+name: Google Chrome
+match:
+  bundle_id: com.google.Chrome
+expect:
+  version: ">= 120"
+  team_id: EQHXZ8M8AV
+  signer: developer_id
+  notarized: true
+  location: /Applications/Google Chrome.app
+prefer:
+  architecture: native
+  no_crashes_within: 24h
