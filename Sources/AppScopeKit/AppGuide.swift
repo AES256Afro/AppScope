@@ -14,8 +14,8 @@ public enum AppGuide {
 
     static let stops = [
         Stop(title: "Inspect a process",
-             text: "Where the app came from (.pkg, Homebrew, App Store, download), who signed it and whether it is notarized, every library it loads with missing ones flagged, the launchd job that starts it, its ports and open files.",
-             commands: "appscope profile <app>\nappscope list -f <name> --tree", whereInApp: "Overview, Dependencies, Network tabs"),
+             text: "Where the app came from (.pkg, Homebrew, App Store, download), who signed it and whether it is notarized, every library it loads with missing ones flagged, the launchd job that starts it, its ports and open files. Group by App puts an app's helper processes under it and says what each one does.",
+             commands: "appscope profile <app>\nappscope list --by-app -f <name>", whereInApp: "Overview, Dependencies, Network, Processes tabs; Group by App (⌥⌘G)"),
         Stop(title: "Read its logs in one stream",
              text: "Unified log, stdout and stderr, the app's own log files and crash reports, merged in time order. Follow live, filter by level, save it all as evidence.",
              commands: "appscope logs <app> --since 1h -l error\nappscope logs <app> -f --save", whereInApp: "Output tab"),
