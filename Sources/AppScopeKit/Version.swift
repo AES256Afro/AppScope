@@ -3,11 +3,9 @@ public enum AppScope {
     /// Defaults; a saved or MDM-managed setting can override them (see `Branding`).
     public static let defaultProductName = "AppScope"
     /// Owning organization, shown in help, version output, and exports.
-    /// Placeholder: set to your organization once confirmed.
-    public static let defaultOrganization = "Platform Engineering"
+    public static let defaultOrganization = "AES256Afro"
     /// Preferences domain for saved settings (and, later, MDM-managed ones).
-    /// Placeholder: confirm the reverse-DNS identifier before deploying a profile.
-    public static let preferencesDomain = "com.example.appscope"
+    public static let preferencesDomain = "com.aes256.appscope"
 
     /// The product name in use: `Branding` setting `BrandProductName`, else the default.
     public static var productName: String { Branding.value(.productName) ?? defaultProductName }

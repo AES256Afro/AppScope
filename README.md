@@ -2,7 +2,7 @@
 
 <img src="branding/wordmark-light.png" alt="AppScope" width="380">
 
-**Platform Engineering** · Process inspector for macOS platform engineers. See [PLAN.md](PLAN.md) for the full design and milestones, and [ui-mockup.html](ui-mockup.html) for the planned app UI.
+**AES256Afro** · Process inspector for macOS platform engineers. See [PLAN.md](PLAN.md) for the full design and milestones, and [ui-mockup.html](ui-mockup.html) for the planned app UI.
 
 **Status:** M0–M6 done. The `appscope` command (`list`, `profile`, `logs`, `bundle`, `snapshot`, `run`, `check`, `export-config`, `install`, `watch`, `config`) and the AppScope app work; the privileged helper, `tui` and release packaging come in later milestones.
 
@@ -233,7 +233,7 @@ appscope config captures-dir /Volumes/Evidence   # save a new location (relative
 appscope config captures-dir --reset             # back to ~/AppScope/Captures
 ```
 
-Order: `--out <dir>` → `$APPSCOPE_CAPTURES` → the saved setting → `~/AppScope/Captures`. The setting is key `CapturesDirectory` in the `com.example.appscope` preferences domain (`AppScope.preferencesDomain`, a placeholder until the identifier is confirmed), so an MDM configuration profile can set it for every Mac. A managed value can't be changed with `config`.
+Order: `--out <dir>` → `$APPSCOPE_CAPTURES` → the saved setting → `~/AppScope/Captures`. The setting is key `CapturesDirectory` in the `com.aes256.appscope` preferences domain (`AppScope.preferencesDomain`), so an MDM configuration profile can set it for every Mac. A managed value can't be changed with `config`.
 
 ### `appscope run`: capture output from the start
 

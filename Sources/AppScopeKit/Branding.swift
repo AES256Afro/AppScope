@@ -47,7 +47,7 @@ public struct Branding: Equatable, Sendable {
             switch self {
             case .productName: return AppScope.defaultProductName
             case .organization: return AppScope.defaultOrganization
-            case .label: return "Internal tool"
+            case .label: return ""
             case .primaryColor: return "#1E3A5F" // brand blue
             case .accentColor: return "#E8590C"  // accent orange
             case .logoPath: return nil

@@ -23,4 +23,4 @@ AppScope comes as a Mac app and as an `appscope` command for Terminal, SSH sessi
 
 Platform and endpoint engineers, IT support, and anyone validating software deployments on macOS: checking a new package rolled out correctly, troubleshooting an app that won't start or keeps crashing, or gathering evidence for a vendor or security review.
 
-*Built under Platform Engineering. Internal tool.*
+*Built by AES256Afro.*

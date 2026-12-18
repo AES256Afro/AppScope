@@ -232,7 +232,7 @@ struct BrandingSettingsView: View {
             Section {
                 field("Product name", text: $name, key: .productName)
                 field("Owner", text: $org, key: .organization)
-                field("Label", text: $label, key: .label, prompt: "e.g. Internal tool (leave empty to hide)")
+                field("Label", text: $label, key: .label, prompt: "e.g. IT tools (leave empty to hide)")
             } header: { Text("Names") } footer: {
                 Text("The product name and owner also appear in exports, evidence manifests, and the `appscope` command.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -306,7 +306,7 @@ struct BrandingSettingsView: View {
         // Saving the default text clears the setting, so a later change of default applies.
         let isDefault = (key == .productName && value == AppScope.defaultProductName)
             || (key == .organization && value == AppScope.defaultOrganization)
-            || (key == .label && value == "Internal tool")
+            || (key == .label && value.isEmpty)
         let empty = value.trimmingCharacters(in: .whitespaces).isEmpty
         if empty, key != .label { return } // a name can't be blank: wait for more typing
         let next: String? = isDefault ? nil : (empty ? "none" : value) // an empty label hides it

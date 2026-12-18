@@ -2,7 +2,7 @@
 
 <img src="wordmark-light.png" alt="AppScope" width="380">
 
-AppScope is an internal tool owned by **Platform Engineering** (a placeholder; set your own organization name).
+AppScope is built by **AES256Afro**. An organization that deploys it can show its own name, colors and logo without rebuilding (below).
 
 ## Names
 
@@ -11,7 +11,7 @@ AppScope is an internal tool owned by **Platform Engineering** (a placeholder; s
 | Product name | **AppScope** (first mention); **AppScope** after that |
 | App bundle | `AppScope.app`, shown as "AppScope" |
 | Command | `appscope` |
-| Owner line | Platform Engineering |
+| Owner line | AES256Afro |
 | Tagline | Process inspector for macOS |
 
 The built-in defaults live in one place: `Sources/AppScopeKit/Version.swift` (`AppScope.defaultProductName`, `.defaultOrganization`, `.preferencesDomain`). To change them on a running install without rebuilding, see [Changing the branding](#changing-the-branding). The CLI, the app, exports and evidence manifests all use the result.
@@ -23,8 +23,8 @@ No rebuild needed. Change it in the app (**Settings › Branding** and **Setting
 | Setting | `appscope config` | Preferences key | Default |
 |---|---|---|---|
 | Product name | `brand.name` | `BrandProductName` | AppScope |
-| Owner line | `brand.org` | `BrandOrganization` | Platform Engineering |
-| Brand bar label | `brand.label` (`none` hides it) | `BrandLabel` | Internal tool |
+| Owner line | `brand.org` | `BrandOrganization` | AES256Afro |
+| Brand bar label | `brand.label` (`none` hides it) | `BrandLabel` | (none) |
 | Brand color | `brand.color` | `BrandPrimaryColor` | `#1E3A5F` |
 | Accent color | `brand.accent` | `BrandAccentColor` | `#E8590C` |
 | Logo image | `brand.logo` (PNG, PDF, JPEG, SVG) | `BrandLogoPath` | built-in mark |
@@ -41,11 +41,11 @@ appscope config --reset-branding              # all back to the built-in default
 
 The product name and owner line also go into exports, evidence manifests and the CLI's help, so a rebrand carries through to everything AppScope produces. Text on the brand bar switches between white and black automatically so it stays readable on light brand colors.
 
-**For every Mac (MDM):** deploy a configuration profile with a Custom Settings / Application & Custom Settings payload for the preferences domain `com.example.appscope` (`AppScope.preferencesDomain`, still a placeholder) containing any of the keys above. Managed values win, show as "Set by your organization" in the app, and can't be changed with `appscope config`.
+**For every Mac (MDM):** deploy a configuration profile with a Custom Settings / Application & Custom Settings payload for the preferences domain `com.aes256.appscope` (`AppScope.preferencesDomain`) containing any of the keys above. Managed values win, show as "Set by your organization" in the app, and can't be changed with `appscope config`.
 
 ```xml
 <key>BrandProductName</key>   <string>Acme AppScope</string>
-<key>BrandOrganization</key>  <string>Acme Platform Engineering</string>
+<key>BrandOrganization</key>  <string>Example Corp IT</string>
 <key>BrandLabel</key>         <string>Internal tool</string>
 <key>BrandPrimaryColor</key>  <string>#1E3A5F</string>
 <key>BrandAccentColor</key>   <string>#E8590C</string>
@@ -96,8 +96,8 @@ Helvetica Neue (Helvetica, then Arial as fallbacks) for the brand bar, footer an
 
 ## Before wider release
 
-- [ ] Owning organization name (`AppScope.organization`)
-- [ ] Bundle identifier and preferences domain (`com.example.appscope` is a placeholder)
-- [ ] Software release approval and licence text for your organization
+- [x] Owning organization name (`AppScope.organization`): AES256Afro
+- [x] Bundle identifier and preferences domain: `com.aes256.appscope`
+- [x] Licence: MIT (`LICENSE`)
 - [ ] Whether exported evidence needs an organizational header or marking
 - [ ] Review of the AppScope mark and name

@@ -15,7 +15,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleIdentifier</key><string>com.example.appscope.sample</string>
+  <key>CFBundleIdentifier</key><string>com.aes256.appscope.sample</string>
   <key>CFBundleName</key><string>AppScope Sample</string>
   <key>CFBundleExecutable</key><string>sample</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -31,25 +31,25 @@ chmod +x "$APP/Contents/MacOS/sample"
 AGENT='<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>Label</key><string>com.example.appscope.sample.agent</string>
+  <key>Label</key><string>com.aes256.appscope.sample.agent</string>
   <key>ProgramArguments</key><array><string>/Applications/AppScope Sample.app/Contents/MacOS/sample</string></array>
   <key>Disabled</key><true/>
   <key>RunAtLoad</key><false/>
 </dict></plist>'
-echo "$AGENT" > "$APP/Contents/Library/LaunchAgents/com.example.appscope.sample.agent.plist"
-echo "$AGENT" > "$OUT/root/Library/LaunchAgents/com.example.appscope.sample.agent.plist"
+echo "$AGENT" > "$APP/Contents/Library/LaunchAgents/com.aes256.appscope.sample.agent.plist"
+echo "$AGENT" > "$OUT/root/Library/LaunchAgents/com.aes256.appscope.sample.agent.plist"
 codesign --force --sign - "$APP" >/dev/null 2>&1
 
 cat > "$OUT/scripts/postinstall" <<'SH'
 #!/bin/sh
 # Sample postinstall: writes a system-wide preference, as many vendor packages do.
-/usr/bin/defaults write /Library/Preferences/com.example.appscope.sample ServerURL "https://example.invalid"
-/usr/bin/defaults write /Library/Preferences/com.example.appscope.sample AutoUpdate -bool false
+/usr/bin/defaults write /Library/Preferences/com.aes256.appscope.sample ServerURL "https://example.invalid"
+/usr/bin/defaults write /Library/Preferences/com.aes256.appscope.sample AutoUpdate -bool false
 exit 0
 SH
 chmod +x "$OUT/scripts/postinstall"
 
-pkgbuild --root "$OUT/root" --scripts "$OUT/scripts" --identifier com.example.appscope.sample.pkg \
+pkgbuild --root "$OUT/root" --scripts "$OUT/scripts" --identifier com.aes256.appscope.sample.pkg \
   --version 1.0.0 --install-location / "$OUT/AppScope Sample.pkg" >/dev/null
 mkdir -p "$OUT/dmg" && cp -R "$APP" "$OUT/dmg/"
 hdiutil create -quiet -volname "AppScope Sample" -srcfolder "$OUT/dmg" -ov -format UDZO "$OUT/AppScope Sample.dmg"

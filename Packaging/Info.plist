@@ -9,8 +9,7 @@
 	<key>CFBundleExecutable</key>
 	<string>AppScope</string>
 	<key>CFBundleIdentifier</key>
-	<!-- Placeholder, like AppScope.preferencesDomain: confirm before signing for release. -->
-	<string>com.example.appscope</string>
+	<string>com.aes256.appscope</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
@@ -30,6 +29,6 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
-	<string>Platform Engineering</string>
+	<string>Copyright © 2026 AES256Afro. MIT License.</string>
 </dict>
 </plist>
