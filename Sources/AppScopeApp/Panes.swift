@@ -115,7 +115,7 @@ struct OverviewPane: View {
     private func networkSummary(_ p: InstallProfile) -> String {
         let helpers = (model.network?.helpers ?? p.helperNetwork ?? []).count
         guard let main = (model.network?.main ?? p.network)?.count else {
-            return helpers > 0 ? "\(helpers) sockets in helpers (this process needs admin)" : "needs admin"
+            return helpers > 0 ? "\(helpers) sockets in helpers (this process needs the privileged helper)" : "needs the privileged helper"
         }
         return helpers > 0 ? "\(main + helpers) sockets (\(helpers) in helper processes)" : "\(main) sockets"
     }
@@ -431,8 +431,11 @@ struct NetworkPane: View {
                     .tip("Read the sockets again now")
                 }
                 if current == .process, net.main == nil {
-                    Label("Sockets for this process aren't visible without administrator rights.", systemImage: "lock")
-                        .foregroundStyle(.secondary)
+                    HStack {
+                        Label("Sockets of another user's process need the privileged helper.", systemImage: "lock")
+                            .foregroundStyle(.secondary)
+                        Button("Turn On in Settings…") { openAppSettings() }
+                    }
                 } else {
                     table(sockets)
                 }
@@ -627,10 +630,10 @@ struct ResourcesCard: View {
         let s = live.snapshot
         let p = profile
         Card(title: "Resources (live)") {
-            KV(key: "CPU", value: s.cpuPercent.map { Format.percent($0) + "%" } ?? "needs admin")
+            KV(key: "CPU", value: s.cpuPercent.map { Format.percent($0) + "%" } ?? "needs the privileged helper")
             KV(key: "Memory", value: Format.bytes(s.memoryBytes))
             KV(key: "Threads", value: s.threadCount.map(String.init) ?? "-")
-            KV(key: "Open files", value: p.openFileCount.map(String.init) ?? "needs admin")
+            KV(key: "Open files", value: p.openFileCount.map(String.init) ?? "needs the privileged helper")
             KV(key: "Dependencies", value: p.dependencies.map { "\($0.libraries.count) linked · \($0.missing.count) missing" } ?? "-",
                color: (p.dependencies?.missing.isEmpty ?? true) ? .primary : Theme.err)
             KV(key: "Network", value: network)

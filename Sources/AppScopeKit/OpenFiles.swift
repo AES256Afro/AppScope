@@ -35,12 +35,19 @@ enum OpenFiles {
     /// Network sockets for several processes in one lsof call, each tagged with its PID
     /// and name. `[]` when none are visible (including other users' processes without root).
     static func sockets(pids: [Int32]) -> [NetworkSocket] {
-        guard !pids.isEmpty,
-              let result = Shell.run("/usr/sbin/lsof", ["-w", "-n", "-P", "-a", "-i", "-p", pids.map(String.init).joined(separator: ","),
-                                                        "-F", "ftaPnT"], timeout: 20)
-        else { return [] }
+        guard !pids.isEmpty else { return [] }
+        // Another user's process: lsof as this user sees nothing, so ask the helper first.
+        let me = getuid()
+        let foreign = pids.contains { pid in LibProc.allProcesses().first { $0.pid == pid }.map { $0.uid != me } ?? false }
+        let text: String
+        if foreign, let viaHelper = PrivilegedHelper.shared.lsof(pids: pids, networkOnly: true) {
+            text = viaHelper
+        } else {
+            guard let result = Shell.run("/usr/sbin/lsof", lsofArguments(pids: pids, networkOnly: true), timeout: 20) else { return [] }
+            text = result.stdout
+        }
         var names: [Int32: String] = [:]
-        return parse(result.stdout).sockets.map { s in
+        return parse(text).sockets.map { s in
             var s = s
             if let pid = s.pid {
                 s.processName = names[pid] ?? {
@@ -55,10 +62,18 @@ enum OpenFiles {
 
     /// `nil` when lsof can't see the process (another user's process without root).
     static func list(pid: Int32) -> (files: [OpenFile], sockets: [NetworkSocket])? {
-        guard let result = Shell.run("/usr/sbin/lsof", ["-w", "-n", "-P", "-p", String(pid), "-F", "ftaPnT"], timeout: 15),
-              !result.stdout.isEmpty else { return nil }
-        let parsed = parse(result.stdout)
+        if let result = Shell.run("/usr/sbin/lsof", lsofArguments(pids: [pid], networkOnly: false), timeout: 15), !result.stdout.isEmpty {
+            let parsed = parse(result.stdout)
+            if !(parsed.files.isEmpty && parsed.sockets.isEmpty) { return parsed }
+        }
+        guard let text = PrivilegedHelper.shared.lsof(pids: [pid], networkOnly: false), !text.isEmpty else { return nil }
+        let parsed = parse(text)
         return parsed.files.isEmpty && parsed.sockets.isEmpty ? nil : parsed
+    }
+
+    /// The only lsof invocations AppScope makes, here and in the helper.
+    static func lsofArguments(pids: [Int32], networkOnly: Bool) -> [String] {
+        ["-w", "-n", "-P"] + (networkOnly ? ["-a", "-i"] : []) + ["-p", pids.map(String.init).joined(separator: ","), "-F", "ftaPnT"]
     }
 
     /// lsof `-F` output: one field per line, the first character names the field.

@@ -145,7 +145,7 @@ extension CheckProfile {
                 if let isLoaded = job.isLoaded {
                     out.append(("launchd-loaded", loaded ? "\(name) loaded" : "\(name) not loaded", check(isLoaded == loaded, isLoaded ? "loaded in \(job.domain)" : "not loaded")))
                 } else {
-                    out.append(("launchd-loaded", "\(name) loaded", .unknown("state needs sudo to read")))
+                    out.append(("launchd-loaded", "\(name) loaded", .unknown("state isn't readable: \(HelperIdentity.hint)")))
                 }
             }
             if let wantRunning {
@@ -153,7 +153,7 @@ extension CheckProfile {
                     out.append(("launchd-running", wantRunning ? "\(name) running" : "\(name) not running",
                                 check((state == "running") == wantRunning, state + (job.jobPID.map { ", PID \($0)" } ?? "") + (job.lastExitCode.map { ", last exit \($0)" } ?? ""))))
                 } else {
-                    out.append(("launchd-running", "\(name) running", .unknown("state needs sudo to read")))
+                    out.append(("launchd-running", "\(name) running", .unknown("state isn't readable: \(HelperIdentity.hint)")))
                 }
             }
             return out
@@ -161,7 +161,7 @@ extension CheckProfile {
         case .listening(let ports):
             // lsof answers [] (not nil) for helpers it can't see, so an empty helper list proves nothing.
             guard p.network != nil || !(p.helperNetwork ?? []).isEmpty else {
-                return ports.map { ("listening.\($0.number)", "Listening on \($0)", .unknown("sockets aren't visible; try sudo")) }
+                return ports.map { ("listening.\($0.number)", "Listening on \($0)", .unknown("sockets aren't visible: \(HelperIdentity.hint)")) }
             }
             let sockets = (p.network ?? []) + (p.helperNetwork ?? [])
             let listening = sockets.filter(\.isListening)
@@ -198,11 +198,11 @@ extension CheckProfile {
             return one("crashes", title, check(age > window, "last crash \(Format.duration(age)) ago" + (c.total > 1 ? " (\(c.total) on file)" : "")))
 
         case .maxMemory(let limit):
-            guard let used = p.process?.memoryBytes else { return one("memory", "Memory at most \(Format.bytes(limit))", .unknown("memory isn't visible; try sudo")) }
+            guard let used = p.process?.memoryBytes else { return one("memory", "Memory at most \(Format.bytes(limit))", .unknown("memory isn't visible: \(HelperIdentity.hint)")) }
             return one("memory", "Memory at most \(Format.bytes(limit))", check(used <= limit, Format.bytes(used)))
 
         case .maxCPU(let limit):
-            guard let cpu = p.process?.cpuPercent else { return one("cpu", "CPU at most \(Format.percent(limit))%", .unknown("CPU isn't visible; try sudo")) }
+            guard let cpu = p.process?.cpuPercent else { return one("cpu", "CPU at most \(Format.percent(limit))%", .unknown("CPU isn't visible: \(HelperIdentity.hint)")) }
             return one("cpu", "CPU at most \(Format.percent(limit))%", check(cpu <= limit, Format.percent(cpu) + "%"))
 
         case .user(let want):

@@ -53,7 +53,12 @@ enum Launchd {
                     keepAlive: (plist["KeepAlive"] as? Bool) ?? (plist["KeepAlive"] is [String: Any] ? true : nil),
                     standardOutPath: plist["StandardOutPath"] as? String,
                     standardErrorPath: plist["StandardErrorPath"] as? String)
-                if let result = Shell.run("/bin/launchctl", ["print", "\(job.domain)/\(label)"], timeout: 5) {
+                var result = Shell.run("/bin/launchctl", ["print", "\(job.domain)/\(label)"], timeout: 5)
+                if job.domain == "system", result.map({ !$0.succeeded && !($0.stdout + $0.stderr).contains("Could not find service") }) ?? true,
+                   let viaHelper = PrivilegedHelper.shared.launchctlPrint(label: label) {
+                    result = ShellResult(status: viaHelper.status, stdout: viaHelper.output, stderr: "", timedOut: false)
+                }
+                if let result {
                     if result.succeeded {
                         let fields = parsePrint(result.stdout)
                         job.isLoaded = true

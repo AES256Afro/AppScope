@@ -27,9 +27,11 @@ public final class ProcessSampler: @unchecked Sendable {
     public func prime(pids: Set<Int32>? = nil) {
         let now = DispatchTime.now().uptimeNanoseconds
         var cpu: [Int32: UInt64] = [:]
+        var restricted: [Int32] = []
         for proc in LibProc.allProcesses() where pids?.contains(proc.pid) ?? true {
-            if let info = LibProc.taskInfo(pid: proc.pid) { cpu[proc.pid] = info.cpuTimeNanos }
+            if let info = LibProc.taskInfo(pid: proc.pid) { cpu[proc.pid] = info.cpuTimeNanos } else { restricted.append(proc.pid) }
         }
+        for (pid, info) in PrivilegedHelper.shared.taskInfo(pids: restricted) { cpu[pid] = info.cpuTimeNanos }
         lastCPU = cpu
         lastSampleNanos = now
     }
@@ -40,9 +42,14 @@ public final class ProcessSampler: @unchecked Sendable {
         var cpu: [Int32: UInt64] = [:]
 
         let procs = LibProc.allProcesses().filter { pids?.contains($0.pid) ?? true }
+        // One helper round trip for everything this user can't read (root daemons, other users).
+        var own: [Int32: LibProc.TaskInfo] = [:]
+        for kp in procs { if let t = LibProc.taskInfo(pid: kp.pid) { own[kp.pid] = t } }
+        let viaHelper = PrivilegedHelper.shared.taskInfo(pids: procs.map(\.pid).filter { own[$0] == nil })
         let result = procs.map { kp -> ProcessSnapshot in
             let path = LibProc.path(pid: kp.pid)
-            let task = LibProc.taskInfo(pid: kp.pid)
+            let helped = viaHelper[kp.pid]
+            let task = own[kp.pid] ?? helped.map { LibProc.TaskInfo(cpuTimeNanos: $0.cpuTimeNanos, residentBytes: $0.residentBytes, threadCount: $0.threadCount) }
             let user = users[kp.uid] ?? {
                 let name = LibProc.userName(uid: kp.uid)
                 users[kp.uid] = name
@@ -71,7 +78,7 @@ public final class ProcessSampler: @unchecked Sendable {
                 cpuPercent: cpuPercent,
                 cpuTimeNanos: task?.cpuTimeNanos,
                 residentBytes: task?.residentBytes,
-                footprintBytes: task != nil ? LibProc.footprint(pid: kp.pid) : nil,
+                footprintBytes: helped != nil ? helped?.footprintBytes : task != nil ? LibProc.footprint(pid: kp.pid) : nil,
                 threadCount: task?.threadCount,
                 isRestricted: task == nil)
         }

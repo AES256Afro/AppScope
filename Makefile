@@ -29,10 +29,21 @@ install: release
 	install -d $(PREFIX)/bin
 	install .build/release/appscope $(PREFIX)/bin/appscope
 
-# AppScope.app: the SwiftUI app wrapped in a bundle, ad-hoc signed.
-# (Developer ID signing and notarization come with the release milestone.)
+# AppScope.app: the SwiftUI app, the privileged helper (Contents/MacOS/appscope-helper and its
+# launchd plist) and the CLI (Contents/Helpers/appscope). Ad-hoc signed unless SIGN_IDENTITY names
+# a certificate. The helper turns on only in a build signed by team U7X9DNSQ7Z, because it answers
+# only code that meets AppScopeKit's HelperIdentity.clientRequirement.
+#   make app SIGN_IDENTITY="Developer ID Application: <name> (U7X9DNSQ7Z)"
 VERSION := $(shell sed -n 's/.*version = "\(.*\)".*/\1/p' Sources/AppScopeKit/Version.swift)
 APP := build/AppScope.app
+SIGN_IDENTITY ?= -
+ARCHS ?= $(shell uname -m)
+ARCH_FLAGS := $(foreach a,$(ARCHS),--arch $(a))
+ifeq ($(SIGN_IDENTITY),-)
+SIGN_FLAGS := --force --sign -
+else
+SIGN_FLAGS := --force --sign "$(SIGN_IDENTITY)" --options runtime --timestamp
+endif
 
 # Brand artwork (icon sizes, .icns, SVG mark and wordmarks), drawn by branding/make-brand.swift.
 brand:
@@ -42,14 +53,23 @@ brand:
 	iconutil -c icns branding/AppIcon.iconset -o branding/AppIcon.icns
 
 app:
-	swift build -c release --product AppScopeApp
+	swift build -c release $(ARCH_FLAGS) --product AppScopeApp
+	swift build -c release $(ARCH_FLAGS) --product appscope
+	swift build -c release $(ARCH_FLAGS) --product appscope-helper
 	rm -rf $(APP)
-	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
-	cp .build/release/AppScopeApp $(APP)/Contents/MacOS/AppScope
+	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Helpers $(APP)/Contents/Resources $(APP)/Contents/Library/LaunchDaemons
+	BIN="$$(swift build -c release $(ARCH_FLAGS) --show-bin-path)" && \
+	cp "$$BIN/AppScopeApp" $(APP)/Contents/MacOS/AppScope && \
+	cp "$$BIN/appscope-helper" $(APP)/Contents/MacOS/appscope-helper && \
+	cp "$$BIN/appscope" $(APP)/Contents/Helpers/appscope
+	cp Packaging/LaunchDaemons/com.aes256.appscope.helper.plist $(APP)/Contents/Library/LaunchDaemons/
 	cp branding/AppIcon.icns $(APP)/Contents/Resources/AppIcon.icns
 	sed 's/__VERSION__/$(VERSION)/g' Packaging/Info.plist > $(APP)/Contents/Info.plist
-	codesign --force --sign - $(APP)
-	@echo "Built $(APP)"
+	codesign $(SIGN_FLAGS) --identifier com.aes256.appscope.helper $(APP)/Contents/MacOS/appscope-helper
+	codesign $(SIGN_FLAGS) --identifier com.aes256.appscope.cli $(APP)/Contents/Helpers/appscope
+	codesign $(SIGN_FLAGS) $(APP)
+	codesign --verify --strict $(APP)
+	@echo "Built $(APP) ($(ARCHS), signed: $(SIGN_IDENTITY))"
 
 run-app: app
 	open $(APP)
