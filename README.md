@@ -177,7 +177,7 @@ See [checks/](checks/) for a template with every key and two examples.
 
 ## Deploying an app's setup: `appscope export-config`
 
-Exports what a working install looks like so other Macs can get the same setup, and checks afterwards that they did. Every export includes `guide.html`, which explains each file for that app: what it holds, what it is for, what it can't do, and the steps for Jamf Pro, Intune, another MDM or no MDM. [docs/guide/index.html](docs/guide/index.html) is the one-page picture of how AppScope works. `--no-guide` skips `guide.html` (README.txt is still written).
+Exports what a working install looks like so other Macs can get the same setup, and checks afterwards that they did. Every export includes `guide.html`, which explains each file for that app: what it holds, what it is for, what it can't do, and the steps for Jamf Pro, Intune, another MDM or no MDM. [docs/guide/index.html](docs/guide/index.html) is the interactive one-page guide: why use AppScope, the six steps on real screenshots (Next or the arrow keys walk through them, for presenting), and four tasks that drive a working copy of the window. `--no-guide` skips `guide.html` (README.txt is still written).
 
 The AppScope guide (**Help › AppScope Guide** in the app, `appscope guide --open` in a terminal) covers the whole tool: what each export choice is for, how seven kinds of apps (native, Electron, App Store, security agents, video apps, menu bar agents, command-line tools) export and deploy with Jamf Pro and Intune, a worked example, and signing (profile, package, notarization) with the links to get each certificate. In Export Configuration the ⓘ beside each section shows the same help with links to the Jamf, Intune and Apple documentation.
 
